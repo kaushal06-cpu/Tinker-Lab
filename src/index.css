@@ -1,0 +1,137 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Default Studio Material: Architectural Drafting Paper (Crisp Light) */
+:root,
+:root[data-studio="paper"] {
+  --bg: #F8FAFC;
+  --sf: #FFFFFF;
+  --sf-muted: #EEF2F7;
+  --ink: #0F172A;
+  --mu: #475569;
+  --ln: #D8E0EB;
+  --ac: #1D4ED8;
+  --onac: #FFFFFF;
+  --tl: #0F766E;
+  --am: #B45309;
+  --ok: #047857;
+  --no: #DC2626;
+  --gr: #DCE4EE;
+  --fs: 1;
+  color-scheme: light;
+}
+
+/* Studio Material 2: Sage Architectural Atelier */
+:root[data-studio="atelier"] {
+  --bg: #F1F6F3;
+  --sf: #FCFDFB;
+  --sf-muted: #E4ECE7;
+  --ink: #11221C;
+  --mu: #435B51;
+  --ln: #C9D8CE;
+  --ac: #0F766E;
+  --onac: #FFFFFF;
+  --tl: #0284C7;
+  --am: #B45309;
+  --ok: #15803D;
+  --no: #DC2626;
+  --gr: #D3E0D7;
+  color-scheme: light;
+}
+
+/* Studio Material 3: Prussian Cyanotype Blueprint (Crisp Indigo-Blue Drafting Board, never black) */
+:root[data-studio="blueprint"] {
+  --bg: #14213D;
+  --sf: #1B2C4F;
+  --sf-muted: #233863;
+  --ink: #F0F6FF;
+  --mu: #ADC4E4;
+  --ln: #314C7E;
+  --ac: #38BDF8;
+  --onac: #0A172E;
+  --tl: #2DD4BF;
+  --am: #FBBF24;
+  --ok: #34D399;
+  --no: #FB7185;
+  --gr: #294270;
+  color-scheme: dark;
+}
+
+html {
+  font-size: calc(16px * var(--fs, 1));
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--gr) 1.15px, transparent 1.15px);
+  background-size: 24px 24px;
+  color: var(--ink);
+  font-family: 'Atkinson Hyperlegible', system-ui, -apple-system, sans-serif;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+:root[data-studio="blueprint"] body {
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+h1, h2, h3, .font-display {
+  font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.font-mono-num {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Precision instrument range slider */
+input[type="range"].lab-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--gr);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].lab-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ac);
+  border: 2.5px solid var(--sf);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+  cursor: pointer;
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].lab-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+input[type="range"].lab-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ac);
+  border: 2.5px solid var(--sf);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

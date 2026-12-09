@@ -1,0 +1,6 @@
+{
+  "name": "Tinker Lab",
+  "description": "Hands-on interactive science, mathematics, computing, and engineering studio with ~200 guided simulations across 26 subjects and a live Study Assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

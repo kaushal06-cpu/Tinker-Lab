@@ -1,0 +1,142 @@
+import type { MissionDef } from '../types/sim';
+
+export const MISSIONS: MissionDef[] = [
+  {
+    id: 'mission_motion',
+    title: 'Motion & Energy Fundamentals',
+    summary: 'Master projectiles, pendulums, energy conservation, and rotational spin.',
+    simIds: ['proj', 'pend', 'energy', 'ang_mom'],
+  },
+  {
+    id: 'mission_waves_optics',
+    title: 'Waves, Lenses & Sound',
+    summary: 'Explore refraction, convex & concave lenses, Doppler sirens, and beats.',
+    simIds: ['wave', 'refr', 'lens', 'beats'],
+  },
+  {
+    id: 'mission_circuits',
+    title: 'Circuits & Power Grid',
+    summary: 'Ohm’s law, voltage dividers, AC transformers, and solar microgrid storage.',
+    simIds: ['ohm', 'v_divider', 'transformer', 'grid_solar'],
+  },
+  {
+    id: 'mission_cs_core',
+    title: 'Algorithms & Systems',
+    summary: 'Compare sorting, Dijkstra paths, hash collisions, and Amdahl’s parallel limit.',
+    simIds: ['sort', 'bsearch', 'dijkstra', 'amdahl'],
+  },
+  {
+    id: 'mission_robotics',
+    title: 'Robotics & Control Lab',
+    summary: 'Tune drone PID damping, 2-link arm reach, and differential-drive steering.',
+    simIds: ['pid_ctrl', 'arm_ik', 'diff_drive', 'torque_w'],
+  },
+  {
+    id: 'mission_crypto',
+    title: 'Cryptography & Security',
+    summary: 'Exchange public secrets, test password cracking entropy, and inspect hash avalanches.',
+    simIds: ['cipher', 'dh_exchange', 'pass_entropy', 'hash_avalanche'],
+  },
+  {
+    id: 'mission_astro',
+    title: 'Cosmos & Exoplanet Hunter',
+    summary: 'Measure star spectra, exoplanet dips, gravitational lensing, and escape speed.',
+    simIds: ['wien_star', 'exo_transit', 'grav_lens', 'escape_v'],
+  },
+  {
+    id: 'mission_climate_bio',
+    title: 'Living Earth & Materials',
+    summary: 'Balance planetary albedo, ocean pH, enzyme catalysis, and structural beam sag.',
+    simIds: ['albedo', 'ocean_ph', 'enzyme_k', 'beam_bend'],
+  },
+  {
+    id: 'mission_quantum',
+    title: 'Quantum & Relativity Frontiers',
+    summary: 'Knock electrons free with photons, tunnel through barriers, dilate time, and ignite E=mc².',
+    simIds: ['photoelectric', 'quantum_tunnel', 'time_dilation', 'emc2_mass'],
+  },
+  {
+    id: 'mission_fluids',
+    title: 'Aerodynamics & Fluid Power',
+    summary: 'Generate wing lift, snap laminar flow turbulent, multiply hydraulic force, and pull Venturi suction.',
+    simIds: ['bernoulli_wing', 'reynolds_flow', 'hydraulic_press', 'venturi_pipe'],
+  },
+  {
+    id: 'mission_ai_prob',
+    title: 'Probability, Bayes & AI Training',
+    summary: 'Beat medical test paradoxes, tune gradient descent, stabilize Markov chains, and estimate π with darts.',
+    simIds: ['bayes_test', 'grad_descent', 'markov_weather', 'monte_carlo_pi'],
+  },
+  {
+    id: 'mission_signals',
+    title: 'Fourier & Digital Signals',
+    summary: 'Sculpt square waves from sines, beat Nyquist aliasing, tune RC filters, and map oceans with sonar.',
+    simIds: ['fourier_square', 'nyquist_alias', 'lowpass_rc', 'echo_sonar'],
+  },
+  {
+    id: 'mission_thermo',
+    title: 'Heat Engines & Thermodynamics',
+    summary: 'Unlock Carnot limits, witness T⁴ thermal radiation, trace latent plateaus, and compress ideal gas pistons.',
+    simIds: ['carnot_engine', 'stefan_boltzmann', 'latent_ice_steam', 'ideal_gas_piston'],
+  },
+  {
+    id: 'mission_photonics',
+    title: 'Lasers, Fiber Optics & Polarization',
+    summary: 'Split wave fringes, trap fiber beams via TIR, fire laser cavities, and break crossed polarizers.',
+    simIds: ['double_slit_laser', 'total_internal_fiber', 'laser_cavity_gain', 'polarization_malus'],
+  },
+  {
+    id: 'mission_dataml',
+    title: 'Data Science & Machine Learning',
+    summary: 'Minimize least squares, cluster unlabeled dots with K-Means, dodge overfitting, and tune sigmoid neurons.',
+    simIds: ['linear_reg_mse', 'kmeans_clusters', 'overfit_poly', 'sigmoid_neuron'],
+  },
+  {
+    id: 'mission_biomed',
+    title: 'Biomedical & Neuroengineering',
+    summary: 'Capture clear ECG heartbeats, decode EMG prosthetic signals, pace RC heartbeats, and read blood oxygen ratios.',
+    simIds: ['ecg_arrhythmia', 'prosthetic_emg', 'pacemaker_rc', 'pulse_oximeter'],
+  },
+  {
+    id: 'mission_nuclear',
+    title: 'Nuclear & Particle Frontiers',
+    summary: 'Stabilize reactor criticality, confine 150 MK tokamak fusion, accelerate cyclotrons, and shield radiation.',
+    simIds: ['fission_chain', 'fusion_tokamak', 'cyclotron_spiral', 'geiger_shielding'],
+  },
+  {
+    id: 'mission_arch',
+    title: 'Architecture & Structural Engineering',
+    summary: 'Sculpt pure compression catenary arches, tension cable-stayed bridges, shade sunlit louvres, and damp earthquakes.',
+    simIds: ['catenary_arch', 'cable_stayed', 'daylight_louvers', 'earthquake_damper'],
+  },
+  {
+    id: 'mission_renewable',
+    title: 'Renewable Energy & Smart Grids',
+    summary: 'Harvest Betz wind limits, track solar MPPT peaks, store pumped hydro energy, and beam HVDC clean power.',
+    simIds: ['wind_betz', 'mppt_solar', 'pumped_hydro', 'hvdc_transmission'],
+  },
+  {
+    id: 'mission_aerospace',
+    title: 'Aerospace & Rocketry',
+    summary: 'Stage orbital rockets, break Mach cones, thread reentry plasma corridors, and fly delta-wing vortices.',
+    simIds: ['rocket_staging', 'mach_sonic_boom', 'reentry_plasma', 'delta_wing_vortex'],
+  },
+  {
+    id: 'mission_ocean',
+    title: 'Oceanography & Marine Science',
+    summary: 'Track shoaling tsunami waves, save warming reefs, hover submarines neutrally, and explore deep vents.',
+    simIds: ['tsunami_shoaling', 'coral_bleaching', 'sub_buoyancy', 'hydrothermal_vent'],
+  },
+  {
+    id: 'mission_botany',
+    title: 'Botany & Plant Physiology',
+    summary: 'Pull sap up tall xylems, steer stems with auxin, test Liebig’s crop barrel, and sprout dormant seeds.',
+    simIds: ['xylem_transpiration', 'auxin_phototropism', 'liebig_npk_barrel', 'seed_germination'],
+  },
+  {
+    id: 'mission_electronics',
+    title: 'Electronics & Microcontrollers',
+    summary: 'Amplify waves cleanly with Op-Amps, blink 555 LEDs, pulse stepper motors, and reverse H-Bridges.',
+    simIds: ['opamp_inverting', 'timer_555_blink', 'stepper_motor', 'hbridge_motor'],
+  },
+];
