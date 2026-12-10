@@ -1,3 +1,10 @@
+<img width="1868" height="910" alt="Screenshot 2026-12-10 094224" src="https://github.com/user-attachments/assets/6f4cea88-6267-4f55-ad3d-8c4344893874" />
+<img width="1859" height="904" alt="Screenshot 2026-12-10 094417" src="https://github.com/user-attachments/assets/2efff762-f686-4176-a13f-42bda0cb9f20" />
+<img width="1842" height="907" alt="Screenshot 2026-12-10 094536" src="https://github.com/user-attachments/assets/75a63217-5256-4019-ac03-648fd9beae8a" />
+<img width="1867" height="908" alt="Screenshot 2026-12-10 094713" src="https://github.com/user-attachments/assets/380ce6c6-68c8-4c4b-b76a-c4ae28495b3c" />
+<img width="1863" height="910" alt="Screenshot 2026-12-10 094821" src="https://github.com/user-attachments/assets/a6b05d6a-83ac-4bd3-bece-4726cfebe943" />
+<img width="848" height="845" alt="Screenshot 2026-12-10 095013" src="https://github.com/user-attachments/assets/679f67c6-cf18-4459-ae7c-9c7911bb9a22" />
+<img width="1877" height="908" alt="Screenshot 2026-12-10 095138" src="https://github.com/user-attachments/assets/c2e08999-f038-4b5b-8afe-6cc4a0083386" />
 # Tinker Lab — Interactive STEM Experimentation Studio
 
 Tinker Lab helps students move from passively memorizing textbook formulas to building deep intuition by manipulating variables, running real-time visual simulations, predicting outcomes, and reasoning through concepts with a context-aware AI Lab Mentor.
