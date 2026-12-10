@@ -9,7 +9,18 @@ import {
   calcSafeHours,
   computeAnimState,
 } from './simLogic.ts';
-import { computeGainForSim } from './audio.ts';
+import { computeGainForSim, sanitizeTranscriptOutput } from './audio.ts';
+import {
+  cleanReadableText,
+  markersToPlainText,
+  FRAC_START,
+  FRAC_MID,
+  FRAC_END,
+  SUP_START,
+  SUP_END,
+  SUB_START,
+  SUB_END,
+} from './tutorFormat.ts';
 import {
   DAILY_GOAL,
   getLast7Days,
@@ -246,4 +257,32 @@ test('Unlimited procedural quiz generator produces randomized valid questions & 
   const batch = generateUnlimitedQuizBatch(SIMS, 10, 'Thermodynamics & Heat', seededRng);
   assert.equal(batch.length, 10);
   assert.ok(batch.every((item) => item.topic === 'Thermodynamics & Heat' && item.quiz.o.length >= 3));
+});
+
+test('sanitizeTranscriptOutput strips pure-silence timestamps and markers while keeping speech intact', () => {
+  assert.equal(sanitizeTranscriptOutput('00:00'), '');
+  assert.equal(sanitizeTranscriptOutput('00:00 - 00:03'), '');
+  assert.equal(sanitizeTranscriptOutput('[silence]'), '');
+  assert.equal(sanitizeTranscriptOutput('(no speech)'), '');
+  assert.equal(sanitizeTranscriptOutput('[inaudible]'), '');
+  assert.equal(sanitizeTranscriptOutput('  "Explain projectile range at 45 degrees."  '), 'Explain projectile range at 45 degrees.');
+});
+
+test('cleanReadableText converts nested LaTeX fractions, roots, powers, and subscripts cleanly without altering code blocks', () => {
+  const quad = cleanReadableText('$t = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$');
+  assert.ok(!quad.includes('\\frac') && !quad.includes('\\sqrt') && !quad.includes('\\pm') && !quad.includes('$') && !quad.includes('^'));
+  assert.ok(quad.includes(`${FRAC_START}-b ± √(b${SUP_START}2${SUP_END} - 4ac)${FRAC_MID}2a${FRAC_END}`));
+
+  const display = cleanReadableText('$$d_y = \\frac{1}{2} a_y t^2$$');
+  assert.ok(display.includes('@@EQ@@') && display.includes('@@/EQ@@'));
+  assert.ok(!display.includes('_') && !display.includes('^') && !display.includes('$'));
+  assert.ok(display.includes(`d${SUB_START}y${SUB_END}`));
+  assert.ok(display.includes(`t${SUP_START}2${SUP_END}`));
+
+  const plain = markersToPlainText(quad);
+  assert.equal(plain, 't = (-b ± √(b² - 4ac)) ÷ (2a)');
+
+  const withCode = cleanReadableText('Formula: $x^2$\n```python\nmy_var = x ** 2 # d_y stays intact\n```');
+  assert.ok(withCode.includes('my_var = x ** 2 # d_y stays intact'));
+  assert.ok(withCode.includes(`x${SUP_START}2${SUP_END}`));
 });

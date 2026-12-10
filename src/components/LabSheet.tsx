@@ -260,6 +260,7 @@ export const LabSheet: React.FC<LabSheetProps> = ({
         </div>
         <textarea
           rows={3}
+          aria-label="Personal lab notes"
           value={labNote}
           onChange={(e) => onSaveLabNote(e.target.value)}
           placeholder="Record your observations, formulas tested, and discoveries in your own words…"

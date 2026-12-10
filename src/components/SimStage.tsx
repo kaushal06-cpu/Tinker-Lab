@@ -1,33 +1,80 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Play,
-  Pause,
-  RotateCcw,
+  Captions,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  FunctionSquare,
+  HelpCircle,
+  Lock,
+  Maximize2,
+  MessageSquare,
+  Minimize2,
+  MousePointerClick,
+  Pause,
+  Pin,
+  Play,
+  RotateCcw,
+  ShieldCheck,
+  Star,
+  TrendingUp,
+  Type,
   Volume2,
   VolumeX,
-  Star,
-  Pin,
-  HelpCircle,
-  Type,
-  FunctionSquare,
-  Maximize2,
-  Minimize2,
-  TrendingUp,
-  MessageSquare,
-  ShieldCheck,
-  CheckCircle2,
   XCircle,
-  Lock,
 } from 'lucide-react';
 import type { DrawContext, SimDef, SnapshotRecord } from '../types/sim';
-import type { StudioTheme } from '../App';
+import type { StudioTheme } from '../utils/storage';
 import { computeAnimState } from '../utils/simLogic';
 import { f } from '../utils/canvasHelpers';
+import { getLatestAudioCaption, subscribeAudioCaptions } from '../utils/audio';
 import { SubjectBadge } from './SubjectBadge';
+import { SweepChart } from './SweepChart';
+import { SnapshotCompare } from './SnapshotCompare';
 
 const LOGIC_GATES = ['AND', 'OR', 'NOT', 'NAND', 'NOR', 'XOR', 'XNOR'];
+
+interface ThemePalette {
+  ink: string;
+  mu: string;
+  ac: string;
+  am: string;
+  gr: string;
+  sf: string;
+  ok: string;
+  no: string;
+  ln: string;
+}
+
+function readThemePaletteFromDom(theme: StudioTheme): ThemePalette {
+  const isBlueprint = theme === 'blueprint';
+  if (typeof window === 'undefined') {
+    return {
+      ink: isBlueprint ? '#F0F6FF' : '#0F172A',
+      mu: isBlueprint ? '#ADC4E4' : '#475569',
+      ac: isBlueprint ? '#38BDF8' : '#1D4ED8',
+      am: isBlueprint ? '#FBBF24' : '#B45309',
+      gr: isBlueprint ? '#294270' : '#DCE4EE',
+      sf: isBlueprint ? '#1B2C4F' : '#FFFFFF',
+      ok: isBlueprint ? '#34D399' : '#047857',
+      no: isBlueprint ? '#FB7185' : '#DC2626',
+      ln: isBlueprint ? '#314C7E' : '#D8E0EB',
+    };
+  }
+  const style = getComputedStyle(document.documentElement);
+  const get = (v: string, fallback: string) => style.getPropertyValue(v).trim() || fallback;
+  return {
+    ink: get('--ink', isBlueprint ? '#F0F6FF' : '#0F172A'),
+    mu: get('--mu', isBlueprint ? '#ADC4E4' : '#475569'),
+    ac: get('--ac', isBlueprint ? '#38BDF8' : '#1D4ED8'),
+    am: get('--am', isBlueprint ? '#FBBF24' : '#B45309'),
+    gr: get('--gr', isBlueprint ? '#294270' : '#DCE4EE'),
+    sf: get('--sf', isBlueprint ? '#1B2C4F' : '#FFFFFF'),
+    ok: get('--ok', isBlueprint ? '#34D399' : '#047857'),
+    no: get('--no', isBlueprint ? '#FB7185' : '#DC2626'),
+    ln: get('--ln', isBlueprint ? '#314C7E' : '#D8E0EB'),
+  };
+}
 
 interface SimStageProps {
   sim: SimDef;
@@ -52,6 +99,8 @@ interface SimStageProps {
   onSelectTheme: (t: StudioTheme) => void;
   muted: boolean;
   onToggleMute: () => void;
+  captionsEnabled: boolean;
+  onToggleCaptions: () => void;
   fontScale: number;
   onCycleFontScale: () => void;
   isFav: boolean;
@@ -93,6 +142,8 @@ export const SimStage: React.FC<SimStageProps> = ({
   onSelectTheme,
   muted,
   onToggleMute,
+  captionsEnabled,
+  onToggleCaptions,
   fontScale,
   onCycleFontScale,
   isFav,
@@ -111,23 +162,32 @@ export const SimStage: React.FC<SimStageProps> = ({
   onAnswerPredict,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const progressLabelRef = useRef<HTMLSpanElement | null>(null);
+  const progressPctRef = useRef<HTMLSpanElement | null>(null);
+
   const [speed, setSpeed] = useState<number>(1);
   const [fullscreen, setFullscreen] = useState(false);
   const [showSweep, setShowSweep] = useState(false);
   const [sweepKey, setSweepKey] = useState<string>('');
-  const [animPhase, setAnimPhase] = useState<{ pct: number; state: 'idle' | 'running' | 'paused' | 'complete' }>({
-    pct: 0,
-    state: 'idle',
-  });
+  const [animUiState, setAnimUiState] = useState<'idle' | 'running' | 'paused' | 'complete'>('idle');
+  const [audioCaption, setAudioCaption] = useState<string>(() => getLatestAudioCaption());
 
   const clockRef = useRef(0);
   const t0Ref = useRef<number | null>(null);
   const doneFiredRef = useRef(false);
+  const dirtyFrameRef = useRef(true);
+  const lastProgressRef = useRef<{ pct: number; state: 'idle' | 'running' | 'paused' | 'complete' }>({
+    pct: -1,
+    state: 'idle',
+  });
+  const paletteRef = useRef<ThemePalette>(readThemePaletteFromDom(studioTheme));
+  const reducedMotionRef = useRef<boolean>(false);
+
   const valsRef = useRef(vals);
   const calcRef = useRef(calc);
   const pausedRef = useRef(paused);
   const speedRef = useRef(speed);
-  const themeRef = useRef(studioTheme);
   const simRef = useRef(sim);
   const onDoneRef = useRef(onAnimationDone);
 
@@ -135,16 +195,54 @@ export const SimStage: React.FC<SimStageProps> = ({
   calcRef.current = calc;
   pausedRef.current = paused;
   speedRef.current = speed;
-  themeRef.current = studioTheme;
   simRef.current = sim;
   onDoneRef.current = onAnimationDone;
+
+  // Cache theme palette whenever studioTheme changes (avoids 60fps getComputedStyle thrash)
+  useEffect(() => {
+    paletteRef.current = readThemePaletteFromDom(studioTheme);
+    dirtyFrameRef.current = true;
+  }, [studioTheme]);
+
+  // Mark frame dirty whenever inputs, simulation, or pause state change
+  useEffect(() => {
+    dirtyFrameRef.current = true;
+  }, [sim.id, vals, calc, paused]);
+
+  // Subscribe to live sound captions for visual & hearing accessibility
+  useEffect(() => {
+    return subscribeAudioCaptions((cap) => setAudioCaption(cap));
+  }, []);
+
+  // Track user's OS prefers-reduced-motion preference
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    reducedMotionRef.current = mq.matches;
+    const onChange = (e: MediaQueryListEvent) => {
+      reducedMotionRef.current = e.matches;
+      dirtyFrameRef.current = true;
+    };
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
 
   // Reset stage clock when switching simulation or clicking Reset
   useEffect(() => {
     clockRef.current = 0;
     t0Ref.current = null;
     doneFiredRef.current = false;
-    setAnimPhase({ pct: 0, state: 'idle' });
+    dirtyFrameRef.current = true;
+    setAnimUiState('idle');
+    setAudioCaption('');
+    if (progressBarRef.current) {
+      progressBarRef.current.style.width = '0%';
+      progressBarRef.current.classList.remove('bg-[var(--ok)]');
+      progressBarRef.current.classList.add('bg-[var(--ac)]');
+    }
+    if (progressLabelRef.current) progressLabelRef.current.textContent = 'Ready';
+    if (progressPctRef.current) progressPctRef.current.textContent = '0%';
+    if (canvasRef.current) canvasRef.current.dataset.animState = 'idle';
   }, [sim.id, resetTrigger]);
 
   useEffect(() => {
@@ -165,31 +263,29 @@ export const SimStage: React.FC<SimStageProps> = ({
     if (runTrigger === 0) return;
     t0Ref.current = clockRef.current;
     doneFiredRef.current = false;
+    dirtyFrameRef.current = true;
   }, [runTrigger]);
 
-  // Ultra-sharp HiDPI Canvas Animation Loop (>= 2.5x backing scale for crisp 4K clarity)
+  // Crisp HiDPI Canvas Animation Loop (skips hidden/static idle frames and eliminates 60fps React setState)
   useEffect(() => {
     let rafId = 0;
     let lastTs = performance.now();
 
-    const readThemePalette = () => {
-      const style = getComputedStyle(document.documentElement);
-      const get = (v: string, fallback: string) => style.getPropertyValue(v).trim() || fallback;
-      const isBlueprint = themeRef.current === 'blueprint';
-      return {
-        ink: get('--ink', isBlueprint ? '#F0F6FF' : '#0F172A'),
-        mu: get('--mu', isBlueprint ? '#ADC4E4' : '#475569'),
-        ac: get('--ac', isBlueprint ? '#38BDF8' : '#1D4ED8'),
-        am: get('--am', isBlueprint ? '#FBBF24' : '#B45309'),
-        gr: get('--gr', isBlueprint ? '#294270' : '#DCE4EE'),
-        sf: get('--sf', isBlueprint ? '#1B2C4F' : '#FFFFFF'),
-        ok: get('--ok', isBlueprint ? '#34D399' : '#047857'),
-        no: get('--no', isBlueprint ? '#FB7185' : '#DC2626'),
-        ln: get('--ln', isBlueprint ? '#314C7E' : '#D8E0EB'),
-      };
+    const onVisibility = () => {
+      if (!document.hidden) {
+        lastTs = performance.now();
+        dirtyFrameRef.current = true;
+      }
     };
+    document.addEventListener('visibilitychange', onVisibility);
 
     const tick = (now: number) => {
+      rafId = requestAnimationFrame(tick);
+      if (document.hidden) {
+        lastTs = now;
+        return;
+      }
+
       const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
       lastTs = now;
 
@@ -206,6 +302,7 @@ export const SimStage: React.FC<SimStageProps> = ({
 
       if (anim.done && !doneFiredRef.current) {
         doneFiredRef.current = true;
+        dirtyFrameRef.current = true;
         onDoneRef.current();
       }
 
@@ -214,23 +311,63 @@ export const SimStage: React.FC<SimStageProps> = ({
         t0Ref.current == null
           ? 'idle'
           : pausedRef.current
-          ? 'paused'
-          : anim.done
-          ? 'complete'
-          : 'running';
+            ? 'paused'
+            : anim.done
+              ? 'complete'
+              : 'running';
 
-      setAnimPhase((prev) =>
-        prev.pct === nextPct && prev.state === nextState ? prev : { pct: nextPct, state: nextState }
-      );
+      const prevProg = lastProgressRef.current;
+      if (prevProg.pct !== nextPct || prevProg.state !== nextState) {
+        lastProgressRef.current = { pct: nextPct, state: nextState };
+        if (progressBarRef.current) {
+          progressBarRef.current.style.width = `${nextPct}%`;
+          if (nextState === 'complete') {
+            progressBarRef.current.classList.remove('bg-[var(--ac)]');
+            progressBarRef.current.classList.add('bg-[var(--ok)]');
+          } else {
+            progressBarRef.current.classList.remove('bg-[var(--ok)]');
+            progressBarRef.current.classList.add('bg-[var(--ac)]');
+          }
+        }
+        if (progressPctRef.current) {
+          progressPctRef.current.textContent = `${nextPct}%`;
+        }
+        if (progressLabelRef.current) {
+          progressLabelRef.current.textContent =
+            nextState === 'idle'
+              ? 'Ready'
+              : nextState === 'paused'
+                ? 'Paused'
+                : nextState === 'complete'
+                  ? 'Complete'
+                  : 'Running';
+        }
+        if (canvasRef.current) {
+          canvasRef.current.dataset.animState = nextState;
+        }
+        if (prevProg.state !== nextState) {
+          setAnimUiState(nextState);
+          dirtyFrameRef.current = true;
+        }
+      }
+
+      const shouldDraw =
+        dirtyFrameRef.current ||
+        (!pausedRef.current && (anim.active || Boolean(curSim.continuous)));
+
+      if (!shouldDraw) return;
+      dirtyFrameRef.current = false;
 
       const canvas = canvasRef.current;
       if (canvas) {
-        const dpr = Math.max(2.5, Math.min(4, (window.devicePixelRatio || 1) * 2));
+        const dpr = Math.min(2.5, Math.max(2, window.devicePixelRatio || 1));
         const wLog = 640;
         const hLog = 340;
-        if (canvas.width !== Math.round(wLog * dpr) || canvas.height !== Math.round(hLog * dpr)) {
-          canvas.width = Math.round(wLog * dpr);
-          canvas.height = Math.round(hLog * dpr);
+        const targetW = Math.round(wLog * dpr);
+        const targetH = Math.round(hLog * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
         }
         const ctx = canvas.getContext('2d');
         if (ctx) {
@@ -241,7 +378,6 @@ export const SimStage: React.FC<SimStageProps> = ({
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
           ctx.clearRect(0, 0, wLog, hLog);
-          const pal = readThemePalette();
           const drawCtx: DrawContext = {
             clock: clockRef.current,
             t0: t0Ref.current,
@@ -251,19 +387,20 @@ export const SimStage: React.FC<SimStageProps> = ({
             p: anim.p,
             active: anim.active,
             done: anim.done,
-            rm: false,
-            ...pal,
+            rm: reducedMotionRef.current,
+            ...paletteRef.current,
           };
           curSim.draw(ctx, curVals, curCalc, drawCtx);
           ctx.restore();
         }
       }
-
-      rafId = requestAnimationFrame(tick);
     };
 
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -272,6 +409,14 @@ export const SimStage: React.FC<SimStageProps> = ({
     const px = ((e.clientX - rect.left) / rect.width) * 640;
     const py = ((e.clientY - rect.top) / rect.height) * 340;
     onCanvasClickAction(px, py);
+  };
+
+  const handleCanvasKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
+    if (!sim.click) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onCanvasClickAction(320, 170);
+    }
   };
 
   const captureSnapshot = (slot: 'A' | 'B') => {
@@ -305,7 +450,9 @@ export const SimStage: React.FC<SimStageProps> = ({
 
   const [mainLabel, mainValue, mainUnit] = sim.main(calc);
   const readouts = sim.read(calc);
-  const formulaStr = sim.formula ? sim.formula(vals, calc) : `${mainLabel} = ${f(mainValue, 2)} ${mainUnit}`.trim();
+  const formulaStr = sim.formula
+    ? sim.formula(vals, calc)
+    : `${mainLabel} = ${f(mainValue, 2)} ${mainUnit}`.trim();
 
   const isMultiSelectChk = Boolean(sim.chk && (Array.isArray(vals.sel) || Array.isArray(sim.init?.sel)));
   const selectedKeysCount = sim.chk
@@ -318,7 +465,7 @@ export const SimStage: React.FC<SimStageProps> = ({
   const predictionLocked = challengeMode && predictChoice === undefined;
 
   const activeSweepVar = sim.vars.find(([k]) => k === sweepKey) || sim.vars[0];
-  const sweepData = React.useMemo(() => {
+  const sweepData = useMemo(() => {
     if (!showSweep || !activeSweepVar) return null;
     const [kVar, label, min, max, , , unit] = activeSweepVar;
     const pts: Array<{ x: number; y: number }> = [];
@@ -328,7 +475,7 @@ export const SimStage: React.FC<SimStageProps> = ({
       const [, yRaw] = sim.main(cSim);
       pts.push({ x: xVal, y: Number.isFinite(yRaw) ? yRaw : 0 });
     }
-    const ys = pts.map((p) => p.y);
+    const ys = pts.map((pt) => pt.y);
     const yMin = Math.min(...ys);
     const yMax = Math.max(...ys);
     const curX = Number(vals[kVar] ?? min);
@@ -336,21 +483,36 @@ export const SimStage: React.FC<SimStageProps> = ({
     return { kVar, label, min, max, unit, pts, yMin, yMax, curX, curY };
   }, [showSweep, activeSweepVar, sim, vals, mainValue]);
 
+  const formattedMain = `${Number.isFinite(mainValue) ? f(mainValue, Math.abs(mainValue) >= 100 ? 1 : 2) : '∞'}${
+    mainUnit ? ' ' + mainUnit : ''
+  }`;
+  const stateWord =
+    animUiState === 'idle'
+      ? 'Ready'
+      : animUiState === 'paused'
+        ? 'Paused'
+        : animUiState === 'complete'
+          ? 'Experiment Complete'
+          : 'Simulation Running';
+  const liveVisualCaption = `${stateWord} · ${mainLabel}: ${formattedMain}${
+    audioCaption ? ` · Audio: ${audioCaption}` : ''
+  }`;
+
   return (
     <div className="space-y-4">
-      {/* Stage Top Card */}
       <div
         className={`bg-[var(--sf)] border border-[var(--ln)] overflow-hidden ${
-          fullscreen ? 'fixed inset-2 sm:inset-4 z-50 rounded-xl shadow-2xl flex flex-col overflow-y-auto' : 'rounded-xl'
+          fullscreen
+            ? 'fixed inset-2 sm:inset-4 z-50 rounded-xl shadow-2xl flex flex-col overflow-y-auto'
+            : 'rounded-xl'
         }`}
       >
-        {/* Title & Workspace Utility Bar */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--ln)] flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--mu)] mb-1">
               <SubjectBadge topic={sim.topic} size={15} showFrame />
               <span>{sim.topic}</span>
-              <span>·</span>
+              <span aria-hidden="true">·</span>
               <span>{sim.lvl}</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-[var(--ink)] leading-tight">{sim.name}</h1>
@@ -361,6 +523,7 @@ export const SimStage: React.FC<SimStageProps> = ({
             <button
               type="button"
               data-testid="challenge-mode-btn"
+              aria-pressed={challengeMode}
               onClick={onToggleChallengeMode}
               title="Predict outcomes before running simulations"
               className={`px-2.5 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
@@ -369,7 +532,10 @@ export const SimStage: React.FC<SimStageProps> = ({
                   : 'border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--am)]'
               }`}
             >
-              <ShieldCheck className={`w-3.5 h-3.5 ${challengeMode ? 'text-[var(--am)]' : 'text-[var(--mu)]'}`} />
+              <ShieldCheck
+                className={`w-3.5 h-3.5 ${challengeMode ? 'text-[var(--am)]' : 'text-[var(--mu)]'}`}
+                aria-hidden="true"
+              />
               <span>Challenge{challengeMode ? ': ON' : ''}</span>
             </button>
 
@@ -379,11 +545,27 @@ export const SimStage: React.FC<SimStageProps> = ({
               title="Ask Study Assistant about this lab"
               className="px-2.5 py-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
             >
-              <MessageSquare className="w-3.5 h-3.5 text-[var(--ac)]" />
+              <MessageSquare className="w-3.5 h-3.5 text-[var(--ac)]" aria-hidden="true" />
               <span className="hidden sm:inline">Ask Tutor</span>
             </button>
             <button
               type="button"
+              data-testid="captions-toggle-btn"
+              aria-pressed={captionsEnabled}
+              onClick={onToggleCaptions}
+              aria-label={captionsEnabled ? 'Hide live captions' : 'Show live captions'}
+              title="Toggle live visual & audio captions (C)"
+              className={`p-2 rounded-lg border cursor-pointer transition-colors ${
+                captionsEnabled
+                  ? 'border-[var(--ac)] bg-[var(--ac)]/10 text-[var(--ac)]'
+                  : 'border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)]'
+              }`}
+            >
+              <Captions className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-pressed={fullscreen}
               onClick={() => setFullscreen((fs) => !fs)}
               aria-label={fullscreen ? 'Exit fullscreen stage' : 'Fullscreen stage'}
               title={fullscreen ? 'Exit fullscreen' : 'Fullscreen stage'}
@@ -393,15 +575,17 @@ export const SimStage: React.FC<SimStageProps> = ({
             </button>
             <button
               type="button"
+              aria-pressed={isFav}
               onClick={onToggleFav}
               aria-label={isFav ? 'Remove from favourites' : 'Save to favourites'}
               title="Toggle favourite"
               className="p-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer"
             >
-              <Star className={`w-4 h-4 ${isFav ? 'fill-[var(--am)] text-[var(--am)]' : ''}`} />
+              <Star className={`w-4 h-4 ${isFav ? 'fill-[var(--am)] text-[var(--am)]' : ''}`} aria-hidden="true" />
             </button>
             <button
               type="button"
+              aria-pressed={muted}
               onClick={onToggleMute}
               aria-label={muted ? 'Unmute audio' : 'Mute audio'}
               title={muted ? 'Unmute audio' : 'Mute audio'}
@@ -412,11 +596,11 @@ export const SimStage: React.FC<SimStageProps> = ({
             <button
               type="button"
               onClick={onCycleFontScale}
-              aria-label="Cycle text size"
+              aria-label={`Cycle text size (currently ${Math.round(fontScale * 100)}%)`}
               title={`Text size (${Math.round(fontScale * 100)}%)`}
               className="p-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer flex items-center gap-0.5 text-xs font-semibold"
             >
-              <Type className="w-3.5 h-3.5" />
+              <Type className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
             <div
               role="group"
@@ -435,6 +619,7 @@ export const SimStage: React.FC<SimStageProps> = ({
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={active}
                     data-testid={`theme-btn-${opt.id}`}
                     onClick={() => onSelectTheme(opt.id)}
                     className={`px-2 py-1 rounded transition-colors cursor-pointer whitespace-nowrap ${
@@ -455,12 +640,11 @@ export const SimStage: React.FC<SimStageProps> = ({
               title="Shortcuts & guide (?)"
               className="p-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer"
             >
-              <HelpCircle className="w-4 h-4" />
+              <HelpCircle className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>
 
-        {/* Challenge Mode Predict-First Stage Card */}
         {challengeMode && (
           <div
             data-testid="challenge-mode-panel"
@@ -468,27 +652,27 @@ export const SimStage: React.FC<SimStageProps> = ({
               challengeAlert
                 ? 'bg-[var(--am)]/15'
                 : predictChoice !== undefined
-                ? predictChoice === sim.predict.a
-                  ? 'bg-[var(--ok)]/10'
-                  : 'bg-[var(--am)]/10'
-                : 'bg-[var(--sf-muted)]/65'
+                  ? predictChoice === sim.predict.a
+                    ? 'bg-[var(--ok)]/10'
+                    : 'bg-[var(--am)]/10'
+                  : 'bg-[var(--sf-muted)]/65'
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--ink)]">
                 {predictionLocked ? (
-                  <Lock className="w-3.5 h-3.5 text-[var(--am)]" />
+                  <Lock className="w-3.5 h-3.5 text-[var(--am)]" aria-hidden="true" />
                 ) : predictChoice === sim.predict.a ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--ok)]" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--ok)]" aria-hidden="true" />
                 ) : (
-                  <XCircle className="w-3.5 h-3.5 text-[var(--am)]" />
+                  <XCircle className="w-3.5 h-3.5 text-[var(--am)]" aria-hidden="true" />
                 )}
                 <span>
                   {predictionLocked
                     ? 'Challenge Mode — Predict Before Running'
                     : predictChoice === sim.predict.a
-                    ? 'Prediction Locked & Verified ✓'
-                    : 'Prediction Locked — Watch How Reality Compares!'}
+                      ? 'Prediction Locked & Verified ✓'
+                      : 'Prediction Locked — Watch How Reality Compares!'}
                 </span>
               </div>
               <span className="text-[11px] font-mono-num font-semibold text-[var(--mu)]">
@@ -502,7 +686,8 @@ export const SimStage: React.FC<SimStageProps> = ({
                 const picked = predictChoice === idx;
                 const answered = predictChoice !== undefined;
                 const isRight = idx === sim.predict.a;
-                let cls = 'text-left px-3 py-2 text-xs sm:text-sm rounded-lg border font-medium transition-colors cursor-pointer ';
+                let cls =
+                  'text-left px-3 py-2 text-xs sm:text-sm rounded-lg border font-medium transition-colors cursor-pointer ';
                 if (answered) {
                   if (isRight) cls += 'border-[var(--ok)] bg-[var(--ok)]/15 text-[var(--ink)] font-semibold';
                   else if (picked) cls += 'border-[var(--no)] bg-[var(--no)]/15 text-[var(--ink)]';
@@ -533,46 +718,74 @@ export const SimStage: React.FC<SimStageProps> = ({
           </div>
         )}
 
-        {/* Canvas Viewport */}
         <div className="bg-[var(--bg)]/60 p-3 sm:p-4 flex flex-col items-center">
           <div className="w-full max-w-[740px] rounded-lg border border-[var(--ln)] bg-[var(--sf)] overflow-hidden shadow-xs relative">
             <canvas
               ref={canvasRef}
               data-testid="sim-canvas"
               data-sim-id={sim.id}
-              data-anim-state={animPhase.state}
+              data-anim-state={animUiState}
+              tabIndex={sim.click ? 0 : undefined}
               onClick={handleCanvasClick}
-              aria-label={`${sim.name} interactive canvas`}
-              className={`w-full aspect-[640/340] block ${sim.click ? 'cursor-crosshair' : ''}`}
+              onKeyDown={handleCanvasKeyDown}
+              role={sim.click ? 'button' : 'img'}
+              aria-label={
+                sim.click
+                  ? `${sim.name} interactive stage (${formattedMain}). Press Enter or Space or click canvas to interact.`
+                  : `${sim.name} simulation visualization (${formattedMain})`
+              }
+              className={`w-full aspect-[640/340] block focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ac)] ${
+                sim.click ? 'cursor-crosshair' : ''
+              }`}
             />
           </div>
 
-          {/* Playback Progress Bar */}
           {!sim.continuous && (
             <div className="w-full max-w-[740px] mt-2.5 flex items-center gap-2.5 text-xs text-[var(--mu)]">
-              <span className="font-mono-num uppercase tracking-wider font-semibold min-w-[68px]">
-                {animPhase.state === 'idle'
-                  ? 'Ready'
-                  : animPhase.state === 'paused'
-                  ? 'Paused'
-                  : animPhase.state === 'complete'
-                  ? 'Complete'
-                  : 'Running'}
+              <span
+                ref={progressLabelRef}
+                className="font-mono-num uppercase tracking-wider font-semibold min-w-[68px]"
+              >
+                Ready
               </span>
               <div className="flex-1 h-1.5 bg-[var(--gr)] rounded-full overflow-hidden">
                 <div
-                  className={`h-full transition-all duration-75 ${
-                    animPhase.state === 'complete' ? 'bg-[var(--ok)]' : 'bg-[var(--ac)]'
-                  }`}
-                  style={{ width: `${animPhase.pct}%` }}
+                  ref={progressBarRef}
+                  className="h-full transition-[width] duration-75 bg-[var(--ac)]"
+                  style={{ width: '0%' }}
                 />
               </div>
-              <span className="font-mono-num w-9 text-right">{animPhase.pct}%</span>
+              <span ref={progressPctRef} className="font-mono-num w-9 text-right">
+                0%
+              </span>
+            </div>
+          )}
+
+          {captionsEnabled && (
+            <div
+              data-testid="live-captions-bar"
+              role="status"
+              aria-live="polite"
+              className="w-full max-w-[740px] mt-2 px-3 py-1.5 rounded-lg border border-[var(--ln)] bg-[var(--sf)] text-xs text-[var(--ink)] flex items-center justify-between gap-2"
+            >
+              <span className="flex items-start gap-1.5 min-w-0">
+                <Captions className="w-3.5 h-3.5 text-[var(--ac)] shrink-0 mt-0.5" aria-hidden="true" />
+                <span className="font-medium leading-snug break-words">{liveVisualCaption}</span>
+              </span>
+              {sim.click && (
+                <button
+                  type="button"
+                  onClick={() => onCanvasClickAction(320, 170)}
+                  className="px-2 py-0.5 rounded border border-[var(--ln)] bg-[var(--bg)] hover:border-[var(--ac)] text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <MousePointerClick className="w-3 h-3 text-[var(--ac)]" aria-hidden="true" />
+                  <span>Trigger Stage</span>
+                </button>
+              )}
             </div>
           )}
         </div>
 
-        {/* Action & Playback Toolbar */}
         <div className="px-4 sm:px-5 py-3 border-t border-[var(--ln)] bg-[var(--sf)] flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -581,21 +794,26 @@ export const SimStage: React.FC<SimStageProps> = ({
               onClick={onPrimaryAction}
               className={`px-4 py-2 rounded-lg font-semibold text-sm flex items-center gap-1.5 transition-opacity cursor-pointer ${
                 predictionLocked
-                  ? 'bg-[var(--am)] text-white hover:opacity-95'
+                  ? 'bg-[var(--am)] text-[#111827] hover:opacity-95'
                   : 'bg-[var(--ac)] text-[var(--onac)] hover:opacity-90'
               }`}
             >
-              {predictionLocked ? <Lock className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
+              {predictionLocked ? (
+                <Lock className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+              )}
               <span>{predictionLocked ? 'Predict Above to Unlock' : sim.lab ? sim.lab(vals) : sim.btn}</span>
             </button>
 
             <button
               type="button"
+              aria-pressed={paused}
               onClick={onTogglePause}
               title="Pause / Resume (P)"
               className="px-3 py-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] text-sm font-semibold flex items-center gap-1.5 hover:border-[var(--ac)] cursor-pointer"
             >
-              {paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+              {paused ? <Play className="w-3.5 h-3.5" aria-hidden="true" /> : <Pause className="w-3.5 h-3.5" aria-hidden="true" />}
               <span>{paused ? 'Resume' : 'Pause'}</span>
             </button>
 
@@ -605,18 +823,22 @@ export const SimStage: React.FC<SimStageProps> = ({
               title="Reset parameters & canvas (R)"
               className="px-3 py-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] text-sm font-semibold flex items-center gap-1.5 hover:border-[var(--ac)] cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Reset</span>
             </button>
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Speed selector */}
-            <div className="flex items-center rounded-lg border border-[var(--ln)] bg-[var(--bg)] p-0.5 text-xs font-mono-num">
+            <div
+              className="flex items-center rounded-lg border border-[var(--ln)] bg-[var(--bg)] p-0.5 text-xs font-mono-num"
+              role="group"
+              aria-label="Simulation playback speed"
+            >
               {[0.5, 1, 2].map((sp) => (
                 <button
                   key={sp}
                   type="button"
+                  aria-pressed={speed === sp}
                   onClick={() => setSpeed(sp)}
                   className={`px-2 py-1 rounded font-semibold cursor-pointer ${
                     speed === sp ? 'bg-[var(--ac)] text-[var(--onac)]' : 'text-[var(--mu)] hover:text-[var(--ink)]'
@@ -627,7 +849,6 @@ export const SimStage: React.FC<SimStageProps> = ({
               ))}
             </div>
 
-            {/* Prev / Next */}
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -636,7 +857,7 @@ export const SimStage: React.FC<SimStageProps> = ({
                 title="Previous (,)"
                 className="p-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -645,22 +866,22 @@ export const SimStage: React.FC<SimStageProps> = ({
                 title="Next (.)"
                 className="p-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer"
               >
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
         </div>
 
-        {/* Live Formula Breakdown Strip */}
         <div className="px-4 sm:px-5 py-2.5 border-t border-[var(--ln)] bg-[var(--sf-muted)]/60 flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-start gap-2 text-xs sm:text-sm min-w-0">
-            <FunctionSquare className="w-4 h-4 text-[var(--ac)] shrink-0 mt-0.5" />
+            <FunctionSquare className="w-4 h-4 text-[var(--ac)] shrink-0 mt-0.5" aria-hidden="true" />
             <span className="font-mono-num font-medium text-[var(--ink)] break-words">{formulaStr}</span>
           </div>
           <div className="flex items-center gap-1.5 text-xs flex-wrap">
             {sim.vars.length > 0 && (
               <button
                 type="button"
+                aria-pressed={showSweep}
                 onClick={() => setShowSweep((s) => !s)}
                 className={`px-2.5 py-1 rounded border font-semibold flex items-center gap-1 cursor-pointer ${
                   showSweep
@@ -668,7 +889,7 @@ export const SimStage: React.FC<SimStageProps> = ({
                     : 'border-[var(--ln)] bg-[var(--sf)] text-[var(--ink)] hover:border-[var(--ac)]'
                 }`}
               >
-                <TrendingUp className="w-3 h-3" />
+                <TrendingUp className="w-3 h-3" aria-hidden="true" />
                 Sweep Chart
               </button>
             )}
@@ -677,7 +898,7 @@ export const SimStage: React.FC<SimStageProps> = ({
               onClick={() => captureSnapshot('A')}
               className="px-2.5 py-1 rounded border border-[var(--ln)] bg-[var(--sf)] text-[var(--ink)] font-semibold hover:border-[var(--ac)] flex items-center gap-1 cursor-pointer"
             >
-              <Pin className="w-3 h-3 text-[var(--ac)]" />
+              <Pin className="w-3 h-3 text-[var(--ac)]" aria-hidden="true" />
               Pin A
             </button>
             <button
@@ -685,7 +906,7 @@ export const SimStage: React.FC<SimStageProps> = ({
               onClick={() => captureSnapshot('B')}
               className="px-2.5 py-1 rounded border border-[var(--ln)] bg-[var(--sf)] text-[var(--ink)] font-semibold hover:border-[var(--ac)] flex items-center gap-1 cursor-pointer"
             >
-              <Pin className="w-3 h-3 text-[var(--am)]" />
+              <Pin className="w-3 h-3 text-[var(--am)]" aria-hidden="true" />
               Pin B
             </button>
             {(snapA || snapB) && (
@@ -704,137 +925,19 @@ export const SimStage: React.FC<SimStageProps> = ({
         </div>
       </div>
 
-      {/* Parameter Sensitivity Sweep Curve Drawer */}
       {sweepData && (
-        <div className="bg-[var(--sf)] border border-[var(--ln)] rounded-xl p-4 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-[var(--ink)] flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-[var(--ac)]" />
-                How Changing “{sweepData.label}” Affects “{mainLabel}”
-              </h3>
-              <p className="text-xs text-[var(--mu)] mt-0.5">
-                Right now: {sweepData.label} = <strong className="text-[var(--ink)]">{sweepData.curX}{sweepData.unit ? ` ${sweepData.unit}` : ''}</strong> → {mainLabel} = <strong className="text-[var(--ac)]">{f(sweepData.curY, 2)}{mainUnit ? ` ${mainUnit}` : ''}</strong>
-              </p>
-            </div>
-            {sim.vars.length > 1 && (
-              <select
-                value={sweepData.kVar}
-                onChange={(e) => setSweepKey(e.target.value)}
-                aria-label="Choose swept variable"
-                className="px-2.5 py-1 text-xs font-medium rounded-md border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)]"
-              >
-                {sim.vars.map(([kVar, lbl]) => (
-                  <option key={kVar} value={kVar}>
-                    Sweep {lbl}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-          <svg viewBox="0 0 540 164" className="w-full h-40 bg-[var(--bg)] rounded-lg border border-[var(--ln)]">
-            {(() => {
-              const padL = 56;
-              const padR = 20;
-              const padT = 18;
-              const padB = 34;
-              const W = 540 - padL - padR;
-              const H = 164 - padT - padB;
-              const ySpan = sweepData.yMax - sweepData.yMin || 1;
-              const xSpan = sweepData.max - sweepData.min || 1;
-              const toX = (vx: number) => padL + ((vx - sweepData.min) / xSpan) * W;
-              const toY = (vy: number) => padT + H - ((vy - sweepData.yMin) / ySpan) * H;
-              const pathD = sweepData.pts
-                .map((p, idx) => `${idx === 0 ? 'M' : 'L'}${toX(p.x).toFixed(1)},${toY(p.y).toFixed(1)}`)
-                .join(' ');
-              const areaD = `${pathD} L${toX(sweepData.max).toFixed(1)},${(padT + H).toFixed(1)} L${toX(sweepData.min).toFixed(1)},${(padT + H).toFixed(1)} Z`;
-              const cx = toX(sweepData.curX);
-              const cy = toY(sweepData.curY);
-              return (
-                <>
-                  <line x1={padL} y1={padT + H / 2} x2={padL + W} y2={padT + H / 2} stroke="var(--gr)" strokeDasharray="4 4" strokeWidth="1" />
-                  <line x1={padL + W / 2} y1={padT} x2={padL + W / 2} y2={padT + H} stroke="var(--gr)" strokeDasharray="4 4" strokeWidth="1" />
-                  <line x1={padL} y1={padT} x2={padL} y2={padT + H} stroke="var(--ln)" strokeWidth="1.5" />
-                  <line x1={padL} y1={padT + H} x2={padL + W} y2={padT + H} stroke="var(--ln)" strokeWidth="1.5" />
-                  <path d={areaD} fill="var(--ac)" fillOpacity="0.12" />
-                  <text x={padL - 6} y={padT + 8} textAnchor="end" fontSize="10" fontWeight="600" fill="var(--mu)">
-                    {f(sweepData.yMax, 1)}
-                  </text>
-                  <text x={padL - 6} y={padT + H / 2 + 3} textAnchor="end" fontSize="9.5" fill="var(--mu)">
-                    {f((sweepData.yMin + sweepData.yMax) / 2, 1)}
-                  </text>
-                  <text x={padL - 6} y={padT + H} textAnchor="end" fontSize="10" fontWeight="600" fill="var(--mu)">
-                    {f(sweepData.yMin, 1)}
-                  </text>
-                  <text x={padL} y={padT + H + 15} textAnchor="start" fontSize="10" fill="var(--mu)">
-                    {sweepData.min}{sweepData.unit ? ` ${sweepData.unit}` : ''}
-                  </text>
-                  <text x={padL + W / 2} y={padT + H + 15} textAnchor="middle" fontSize="9.5" fill="var(--mu)">
-                    {f((sweepData.min + sweepData.max) / 2, 1)}
-                  </text>
-                  <text x={padL + W} y={padT + H + 15} textAnchor="end" fontSize="10" fill="var(--mu)">
-                    {sweepData.max}{sweepData.unit ? ` ${sweepData.unit}` : ''}
-                  </text>
-                  <text x={padL + W / 2} y={padT + H + 28} textAnchor="middle" fontSize="10" fontWeight="700" fill="var(--ink)">
-                    {sweepData.label} →
-                  </text>
-                  <path d={pathD} fill="none" stroke="var(--ac)" strokeWidth="2.8" strokeLinecap="round" />
-                  <line x1={cx} y1={padT + H} x2={cx} y2={cy} stroke="var(--am)" strokeDasharray="3 3" strokeWidth="1.5" />
-                  <circle cx={cx} cy={cy} r="5.5" fill="var(--am)" stroke="var(--sf)" strokeWidth="2" />
-                  <text x={Math.min(padL + W - 40, Math.max(padL + 32, cx))} y={Math.max(padT + 10, cy - 10)} textAnchor="middle" fontSize="10" fontWeight="700" fill="var(--am)">
-                    Now: {f(sweepData.curY, 1)}
-                  </text>
-                </>
-              );
-            })()}
-          </svg>
-        </div>
+        <SweepChart
+          sweepData={sweepData}
+          mainLabel={mainLabel}
+          mainUnit={mainUnit}
+          vars={sim.vars}
+          onChangeSweepKey={setSweepKey}
+        />
       )}
 
-      {/* Pinned Snapshot A/B Comparison Drawer */}
-      {(snapA || snapB) && (
-        <div className="bg-[var(--sf)] border border-[var(--ln)] rounded-xl p-4">
-          <h3 className="text-sm font-bold text-[var(--ink)] mb-2.5 flex items-center gap-2">
-            <Pin className="w-4 h-4 text-[var(--ac)]" />
-            Snapshot A/B Experiment Compare
-          </h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs sm:text-sm text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[var(--ln)] text-[var(--mu)]">
-                  <th className="py-1.5 pr-4 font-semibold">Metric / Variable</th>
-                  <th className="py-1.5 px-4 font-semibold text-[var(--ac)]">Snapshot A</th>
-                  <th className="py-1.5 pl-4 font-semibold text-[var(--am)]">Snapshot B</th>
-                </tr>
-              </thead>
-              <tbody className="font-mono-num divide-y divide-[var(--ln)]/60">
-                {readouts.map(([label]) => (
-                  <tr key={`r-${label}`}>
-                    <td className="py-1.5 pr-4 font-sans text-[var(--ink)] font-medium">{label}</td>
-                    <td className="py-1.5 px-4 text-[var(--ink)]">
-                      {snapA?.readouts.find(([l]) => l === label)?.[1] ?? '—'}
-                    </td>
-                    <td className="py-1.5 pl-4 text-[var(--ink)]">
-                      {snapB?.readouts.find(([l]) => l === label)?.[1] ?? '—'}
-                    </td>
-                  </tr>
-                ))}
-                {sim.vars.map(([, label]) => (
-                  <tr key={`v-${label}`}>
-                    <td className="py-1.5 pr-4 font-sans text-[var(--mu)]">{label}</td>
-                    <td className="py-1.5 px-4 text-[var(--mu)]">{snapA?.vars[label] ?? '—'}</td>
-                    <td className="py-1.5 pl-4 text-[var(--mu)]">{snapB?.vars[label] ?? '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      <SnapshotCompare snapA={snapA} snapB={snapB} readouts={readouts} vars={sim.vars} />
 
-      {/* Controls & Live Readouts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Parameter Sliders / Checkboxes / Gate Switcher / Text Input */}
         <div className="lg:col-span-7 bg-[var(--sf)] border border-[var(--ln)] rounded-xl p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--mu)]">Parameters</h2>
@@ -867,13 +970,10 @@ export const SimStage: React.FC<SimStageProps> = ({
                   </button>
                 </div>
               )}
-              {sim.lab && (
-                <span className="text-xs font-semibold text-[var(--ac)]">{sim.lab(vals)}</span>
-              )}
+              {sim.lab && <span className="text-xs font-semibold text-[var(--ac)]">{sim.lab(vals)}</span>}
             </div>
           </div>
 
-          {/* Direct 7-Gate Switcher for Logic Gates */}
           {sim.id === 'gate' && (
             <div className="space-y-1.5">
               <div className="text-xs font-bold uppercase tracking-wider text-[var(--mu)]">
@@ -886,6 +986,7 @@ export const SimStage: React.FC<SimStageProps> = ({
                     <button
                       key={gName}
                       type="button"
+                      aria-pressed={active}
                       data-testid={`gate-btn-${gName}`}
                       onClick={() => onSelectGate(idx)}
                       className={`px-3 py-1.5 rounded-md border text-xs font-mono-num font-bold transition-colors cursor-pointer ${
@@ -923,6 +1024,7 @@ export const SimStage: React.FC<SimStageProps> = ({
                   max={max}
                   step={step}
                   value={val}
+                  aria-valuetext={`${val}${unit ? ' ' + unit : ''}`}
                   onChange={(e) => onChangeVar(key, parseFloat(e.target.value))}
                   onMouseUp={(e) => onCommitVar(key, parseFloat((e.target as HTMLInputElement).value))}
                   onTouchEnd={(e) => onCommitVar(key, parseFloat((e.target as HTMLInputElement).value))}
@@ -1014,7 +1116,6 @@ export const SimStage: React.FC<SimStageProps> = ({
           )}
         </div>
 
-        {/* Live Telemetry Readouts */}
         <div className="lg:col-span-5 bg-[var(--sf)] border border-[var(--ln)] rounded-xl p-4 flex flex-col justify-between gap-4">
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--mu)] mb-3">Live Readouts</h2>
@@ -1038,7 +1139,7 @@ export const SimStage: React.FC<SimStageProps> = ({
 
           {sim.click && (
             <p className="text-xs text-[var(--mu)]">
-              Tip: You can also click directly inside the canvas stage to interact with this experiment.
+              Tip: Click inside the stage—or focus the canvas and press Enter/Space—to interact with this experiment.
             </p>
           )}
         </div>

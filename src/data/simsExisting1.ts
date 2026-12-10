@@ -518,7 +518,7 @@ export const SIMS_EX_1: SimDef[] = [
     ),
     predict: Q('Two equal resistors rewired from series to parallel. Current…', ['Quadruples', 'Halves', 'Stays same'], 0, 'Resistance drops 4× so current quadruples.'),
     quiz: [
-      Q('Two 6 Ω resistors in parallel equal…', ['12 Ω', '6 Ω', '3 Ω'], 2, '3 Ω.'),
+      Q('Two 6 Ω resistors in parallel equal…', ['12 Ω', '6 Ω', '3 Ω'], 2, 'Two equal 6 Ω resistors in parallel divide total resistance in half to 3 Ω.'),
       Q('In series, one bulb breaks. The other…', ['Stays on', 'Goes out', 'Brightens'], 1, 'Single path breaks.'),
     ],
     draw(x, s, c, k) {

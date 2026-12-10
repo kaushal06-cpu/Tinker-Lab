@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Layers, LayoutGrid, X } from 'lucide-react';
 import type { Difficulty, SnapshotRecord } from './types/sim';
 import { SIMS, SIM_BY_ID, SUBJECTS } from './data/simsRegistry';
@@ -6,17 +6,11 @@ import { Header, type ActiveTab } from './components/Header';
 import { LibrarySidebar } from './components/LibrarySidebar';
 import { SimStage } from './components/SimStage';
 import { LabSheet } from './components/LabSheet';
-import { HelpModal, MasteryView, MissionsView, QuizArenaView, SubjectAtlasModal } from './components/Modals';
-import { TeacherPanel } from './components/TeacherPanel';
-import { LabAssistant } from './components/LabAssistant';
 import { SubjectBadge } from './components/SubjectBadge';
 import { f } from './utils/canvasHelpers';
 import {
   DAILY_GOAL,
-  reconcileStreakForToday,
   recordStreakAction,
-  todayIso,
-  type StreakState,
 } from './utils/streak';
 import {
   playBeatSound,
@@ -27,22 +21,20 @@ import {
   setMuted as setAudioMuted,
   stopAudio,
 } from './utils/audio';
+import {
+  loadStoredMeta,
+  sanitizeAssignmentNote,
+  saveStoredMeta,
+  type StoredMeta,
+} from './utils/storage';
 
-const STORAGE_KEY = 'tinker_lab_v3_state';
-
-export type StudioTheme = 'paper' | 'atelier' | 'blueprint';
-
-interface StoredMeta {
-  done: Record<string, boolean>;
-  fav: Record<string, boolean>;
-  notes: Record<string, string>;
-  quizAnswers: Record<string, number>;
-  streakState: StreakState;
-  studioTheme: StudioTheme;
-  muted: boolean;
-  fontScale: number;
-  challengeMode: boolean;
-}
+const MissionsView = lazy(() => import('./components/views/MissionsView'));
+const QuizArenaView = lazy(() => import('./components/views/QuizArenaView'));
+const MasteryView = lazy(() => import('./components/views/MasteryView'));
+const TeacherPanel = lazy(() => import('./components/TeacherPanel'));
+const HelpModal = lazy(() => import('./components/HelpModal'));
+const SubjectAtlasModal = lazy(() => import('./components/SubjectAtlasModal'));
+const LabAssistant = lazy(() => import('./components/LabAssistant'));
 
 function buildInitialAllVals(): Record<string, Record<string, any>> {
   const out: Record<string, Record<string, any>> = {};
@@ -60,57 +52,23 @@ function buildInitialAllVals(): Record<string, Record<string, any>> {
   return out;
 }
 
-function loadMeta(): StoredMeta {
-  const today = todayIso();
-  const baseStreak: StreakState = {
-    streak: 1,
-    bestStreak: 1,
-    lastDay: today,
-    todayCount: 0,
-    xp: 0,
-    activeDates: {},
-  };
-  const fallback: StoredMeta = {
-    done: {},
-    fav: {},
-    notes: {},
-    quizAnswers: {},
-    streakState: baseStreak,
-    studioTheme: 'paper',
-    muted: false,
-    fontScale: 1,
-    challengeMode: false,
-  };
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('tinker_lab_v2_state');
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<StoredMeta & { streak?: number; lastDay?: string; theme?: string }>;
-    const rawStreakState: StreakState = parsed.streakState || {
-      streak: parsed.streak || 1,
-      bestStreak: parsed.streak || 1,
-      lastDay: parsed.lastDay || today,
-      todayCount: 0,
-      xp: Object.keys(parsed.done || {}).length * 20,
-      activeDates: {},
-    };
-    const validStudio: StudioTheme =
-      parsed.studioTheme === 'paper' || parsed.studioTheme === 'atelier' || parsed.studioTheme === 'blueprint'
-        ? parsed.studioTheme
-        : 'paper';
-    return {
-      ...fallback,
-      ...parsed,
-      studioTheme: validStudio,
-      challengeMode: Boolean(parsed.challengeMode),
-      streakState: reconcileStreakForToday(rawStreakState, today),
-    };
-  } catch {
-    return fallback;
-  }
-}
+const LazyFallback: React.FC = () => (
+  <div className="bg-[var(--sf)] border border-[var(--ln)] rounded-xl p-8 text-center text-sm text-[var(--mu)]">
+    Loading studio module…
+  </div>
+);
 
 export default function App() {
-  const [meta, setMeta] = useState<StoredMeta>(() => loadMeta());
+  const [meta, setMeta] = useState<StoredMeta>(() => {
+    const loaded = loadStoredMeta();
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('challenge') === '1') {
+        return { ...loaded, challengeMode: true };
+      }
+    }
+    return loaded;
+  });
   const [allVals, setAllVals] = useState<Record<string, Record<string, any>>>(() => buildInitialAllVals());
 
   const [currentId, setCurrentId] = useState<string>(() => {
@@ -125,7 +83,7 @@ export default function App() {
   const [teacherMessage, setTeacherMessage] = useState<string | undefined>(() => {
     if (typeof window !== 'undefined') {
       const sp = new URLSearchParams(window.location.search);
-      return sp.get('a') || undefined;
+      return sanitizeAssignmentNote(sp.get('a'));
     }
     return undefined;
   });
@@ -160,20 +118,36 @@ export default function App() {
 
   const sim = SIM_BY_ID[currentId] || SIMS[0];
   const vals = allVals[sim.id] || {};
+  const valsRef = useRef(vals);
+  valsRef.current = vals;
+
+  const metaRef = useRef(meta);
+  metaRef.current = meta;
+
   const calc = useMemo(() => sim.calc(vals), [sim, vals]);
 
-  // Persist meta to localStorage + sync document studio theme, fontScale, and audio mute
+  // Immediate theme, font-scale, and audio mute sync + debounced localStorage persistence
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(meta));
-    } catch {
-      // ignore quota errors
-    }
     document.documentElement.setAttribute('data-studio', meta.studioTheme);
     document.documentElement.classList.toggle('dark', meta.studioTheme === 'blueprint');
     document.documentElement.style.setProperty('--fs', String(meta.fontScale));
     setAudioMuted(meta.muted);
+
+    const timer = window.setTimeout(() => {
+      saveStoredMeta(meta);
+    }, 280);
+    return () => window.clearTimeout(timer);
   }, [meta]);
+
+  // Flush unsaved meta immediately when page is hidden/unloaded
+  useEffect(() => {
+    const flush = () => saveStoredMeta(metaRef.current);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
 
   // Accurate high-resolution reaction-time green transition for `react`
   useEffect(() => {
@@ -194,11 +168,12 @@ export default function App() {
     setSnapA(null);
     setSnapB(null);
     setChallengeAlert(false);
-    const cNow = sim.calc(vals);
-    const [, mv] = sim.main(cNow);
-    baseSnapshotRef.current[sim.id] = { vals: { ...vals }, mainVal: mv };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sim.id]);
+    const activeSim = SIM_BY_ID[currentId] || SIMS[0];
+    const currentVals = valsRef.current;
+    const cNow = activeSim.calc(currentVals);
+    const [, mv] = activeSim.main(cNow);
+    baseSnapshotRef.current[activeSim.id] = { vals: { ...currentVals }, mainVal: mv };
+  }, [currentId]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -303,7 +278,7 @@ export default function App() {
       setMeta((prev) => ({ ...prev, done: { ...prev.done, [`${sim.id}:challenge`]: true } }));
       if (predRight) {
         playWinChime();
-        awardProgress(20, 0, `Challenge Prediction Confirmed! (+20 Challenge XP)`);
+        awardProgress(20, 0, 'Challenge Prediction Confirmed! (+20 Challenge XP)');
       }
     }
     if (sim.goal.ok(vals, calc) && !meta.done[`${sim.id}:goal`]) {
@@ -416,7 +391,6 @@ export default function App() {
       ...prev,
       [sim.id]: { ...prev[sim.id], text, msg: text },
     }));
-    // Animate typed letters immediately on canvas
     setRunTrigger((n) => n + 1);
   };
 
@@ -489,14 +463,18 @@ export default function App() {
       `- **Goal**: ${sim.goal.text} (${goalOk ? 'Achieved ✓' : 'In progress'})`,
       `- **Live Equation**: \`${formulaStr}\``,
       '',
-      `## Current Experiment Configuration`,
+      '## Current Experiment Configuration',
       ...sim.vars.map(([k, lbl, , , , , unit]) => `- **${lbl}**: ${vals[k]}${unit ? ' ' + unit : ''}`),
       `- **Primary Metric (${mLbl})**: ${f(mVal, 2)} ${mUnit}`.trim(),
       ...reads.map(([rl, rv]) => `- **${rl}**: ${rv}`),
       '',
     ];
     if (snapA || snapB) {
-      lines.push('## Snapshot A/B Experiment Comparison', '| Metric / Parameter | Snapshot A | Snapshot B |', '|---|---|---|');
+      lines.push(
+        '## Snapshot A/B Experiment Comparison',
+        '| Metric / Parameter | Snapshot A | Snapshot B |',
+        '|---|---|---|'
+      );
       reads.forEach(([lbl]) => {
         const aVal = snapA?.readouts.find(([l]) => l === lbl)?.[1] ?? '—';
         const bVal = snapB?.readouts.find(([l]) => l === lbl)?.[1] ?? '—';
@@ -519,7 +497,18 @@ export default function App() {
     showToast(`Downloaded ${sim.id}-lab-report.md`);
   };
 
-  // Global keyboard shortcuts
+  const shortcutActionsRef = useRef({
+    reset: handleReset,
+    prevNext: handlePrevNext,
+    toggleCaptions: () => setMeta((prev) => ({ ...prev, captionsEnabled: !prev.captionsEnabled })),
+  });
+  shortcutActionsRef.current = {
+    reset: handleReset,
+    prevNext: handlePrevNext,
+    toggleCaptions: () => setMeta((prev) => ({ ...prev, captionsEnabled: !prev.captionsEnabled })),
+  };
+
+  // Global keyboard shortcuts (no stale closures or lint suppressions)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -530,16 +519,19 @@ export default function App() {
       const k = e.key.toLowerCase();
       if (k === 'r') {
         e.preventDefault();
-        handleReset();
+        shortcutActionsRef.current.reset();
       } else if (k === 'p') {
         e.preventDefault();
         setPaused((p) => !p);
+      } else if (k === 'c') {
+        e.preventDefault();
+        shortcutActionsRef.current.toggleCaptions();
       } else if (e.key === ',') {
         e.preventDefault();
-        handlePrevNext(-1);
+        shortcutActionsRef.current.prevNext(-1);
       } else if (e.key === '.') {
         e.preventDefault();
-        handlePrevNext(1);
+        shortcutActionsRef.current.prevNext(1);
       } else if (e.key === '/') {
         e.preventDefault();
         setActiveTab('explore');
@@ -555,8 +547,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sim.id]);
+  }, []);
 
   const formulaStr = sim.formula
     ? sim.formula(vals, calc)
@@ -564,6 +555,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] flex flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:px-3 focus:py-2 focus:rounded-lg focus:bg-[var(--ac)] focus:text-[var(--onac)] focus:text-sm focus:font-semibold focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       <Header
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -576,10 +574,9 @@ export default function App() {
         xp={meta.streakState.xp}
       />
 
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-4 sm:py-6">
+      <main id="main-content" tabIndex={-1} className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 focus:outline-none">
         {activeTab === 'explore' && (
           <>
-            {/* Mobile Compact Lab Switcher Bar — instant access without scrolling */}
             <div className="lg:hidden mb-3 bg-[var(--sf)] border border-[var(--ln)] rounded-xl p-2 flex items-center justify-between gap-2 shadow-2xs">
               <button
                 type="button"
@@ -592,12 +589,10 @@ export default function App() {
                   <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--ac)] truncate">
                     {sim.topic}
                   </div>
-                  <div className="text-xs font-bold text-[var(--ink)] truncate">
-                    {sim.name}
-                  </div>
+                  <div className="text-xs font-bold text-[var(--ink)] truncate">{sim.name}</div>
                 </div>
                 <span className="px-2 py-1 rounded-md border border-[var(--ln)] bg-[var(--bg)] text-[11px] font-semibold text-[var(--ink)] flex items-center gap-1 shrink-0">
-                  <Layers className="w-3 h-3 text-[var(--ac)]" />
+                  <Layers className="w-3 h-3 text-[var(--ac)]" aria-hidden="true" />
                   <span>Labs</span>
                 </span>
               </button>
@@ -610,7 +605,7 @@ export default function App() {
                   title="Browse all subjects"
                   className="p-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer"
                 >
-                  <LayoutGrid className="w-4 h-4 text-[var(--ac)]" />
+                  <LayoutGrid className="w-4 h-4 text-[var(--ac)]" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -618,7 +613,7 @@ export default function App() {
                   aria-label="Previous lab"
                   className="p-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -626,7 +621,7 @@ export default function App() {
                   aria-label="Next lab"
                   className="p-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer"
                 >
-                  <ChevronRight className="w-4 h-4" />
+                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -657,135 +652,166 @@ export default function App() {
               </div>
 
               <div className="min-w-0 lg:order-2">
-              <SimStage
-                sim={sim}
-                vals={vals}
-                calc={calc}
-                onChangeVar={handleChangeVar}
-                onCommitVar={handleCommitVar}
-                onChangeChk={handleChangeChk}
-                onSelectAllChk={handleSelectAllChk}
-                onSelectGate={handleSelectGate}
-                onChangeTxt={handleChangeTxt}
-                onPrimaryAction={handlePrimaryAction}
-                onCanvasClickAction={handleCanvasClickAction}
-                onReset={handleReset}
-                onPrev={() => handlePrevNext(-1)}
-                onNext={() => handlePrevNext(1)}
-                runTrigger={runTrigger}
-                resetTrigger={resetTrigger}
-                paused={paused}
-                onTogglePause={() => setPaused((p) => !p)}
-                studioTheme={meta.studioTheme}
-                onSelectTheme={(studioTheme) => setMeta((prev) => ({ ...prev, studioTheme }))}
-                muted={meta.muted}
-                onToggleMute={() => setMeta((prev) => ({ ...prev, muted: !prev.muted }))}
-                fontScale={meta.fontScale}
-                onCycleFontScale={() =>
-                  setMeta((prev) => ({
-                    ...prev,
-                    fontScale: prev.fontScale >= 1.2 ? 0.95 : Number((prev.fontScale + 0.1).toFixed(2)),
-                  }))
-                }
-                isFav={Boolean(meta.fav[sim.id])}
-                onToggleFav={() =>
-                  setMeta((prev) => ({ ...prev, fav: { ...prev.fav, [sim.id]: !prev.fav[sim.id] } }))
-                }
-                onOpenHelp={() => setHelpOpen(true)}
-                onOpenTutor={() => setTutorOpen(true)}
-                onAnimationDone={handleAnimationDone}
-                snapA={snapA}
-                snapB={snapB}
-                onSetSnapA={setSnapA}
-                onSetSnapB={setSnapB}
-                challengeMode={meta.challengeMode}
-                onToggleChallengeMode={() => {
-                  setChallengeAlert(false);
-                  setMeta((prev) => ({ ...prev, challengeMode: !prev.challengeMode }));
-                }}
-                challengeAlert={challengeAlert}
-                predictChoice={meta.quizAnswers[`${sim.id}:p`]}
-                onAnswerPredict={(choiceIdx, correct) => handleAnswerQuiz('p', choiceIdx, correct, true)}
-              />
+                <SimStage
+                  sim={sim}
+                  vals={vals}
+                  calc={calc}
+                  onChangeVar={handleChangeVar}
+                  onCommitVar={handleCommitVar}
+                  onChangeChk={handleChangeChk}
+                  onSelectAllChk={handleSelectAllChk}
+                  onSelectGate={handleSelectGate}
+                  onChangeTxt={handleChangeTxt}
+                  onPrimaryAction={handlePrimaryAction}
+                  onCanvasClickAction={handleCanvasClickAction}
+                  onReset={handleReset}
+                  onPrev={() => handlePrevNext(-1)}
+                  onNext={() => handlePrevNext(1)}
+                  runTrigger={runTrigger}
+                  resetTrigger={resetTrigger}
+                  paused={paused}
+                  onTogglePause={() => setPaused((p) => !p)}
+                  studioTheme={meta.studioTheme}
+                  onSelectTheme={(studioTheme) => setMeta((prev) => ({ ...prev, studioTheme }))}
+                  muted={meta.muted}
+                  onToggleMute={() => setMeta((prev) => ({ ...prev, muted: !prev.muted }))}
+                  captionsEnabled={meta.captionsEnabled}
+                  onToggleCaptions={() =>
+                    setMeta((prev) => ({ ...prev, captionsEnabled: !prev.captionsEnabled }))
+                  }
+                  fontScale={meta.fontScale}
+                  onCycleFontScale={() =>
+                    setMeta((prev) => ({
+                      ...prev,
+                      fontScale: prev.fontScale >= 1.2 ? 0.95 : Number((prev.fontScale + 0.1).toFixed(2)),
+                    }))
+                  }
+                  isFav={Boolean(meta.fav[sim.id])}
+                  onToggleFav={() =>
+                    setMeta((prev) => ({ ...prev, fav: { ...prev.fav, [sim.id]: !prev.fav[sim.id] } }))
+                  }
+                  onOpenHelp={() => setHelpOpen(true)}
+                  onOpenTutor={() => setTutorOpen(true)}
+                  onAnimationDone={handleAnimationDone}
+                  snapA={snapA}
+                  snapB={snapB}
+                  onSetSnapA={setSnapA}
+                  onSetSnapB={setSnapB}
+                  challengeMode={meta.challengeMode}
+                  onToggleChallengeMode={() => {
+                    setChallengeAlert(false);
+                    setMeta((prev) => ({ ...prev, challengeMode: !prev.challengeMode }));
+                  }}
+                  challengeAlert={challengeAlert}
+                  predictChoice={meta.quizAnswers[`${sim.id}:p`]}
+                  onAnswerPredict={(choiceIdx, correct) => handleAnswerQuiz('p', choiceIdx, correct, true)}
+                />
 
-              <LabSheet
-                sim={sim}
-                vals={vals}
-                calc={calc}
-                doneMap={meta.done}
-                quizAnswers={meta.quizAnswers}
-                onAnswerQuiz={(qKey, idx, ok) => handleAnswerQuiz(qKey, idx, ok, false)}
-                changeNote={
-                  changeNotes[sim.id] ||
-                  'Adjust any parameter slider and release it to see the exact before-and-after change delta.'
-                }
-                labNote={meta.notes[sim.id] || ''}
-                onSaveLabNote={(text) =>
-                  setMeta((prev) => ({ ...prev, notes: { ...prev.notes, [sim.id]: text } }))
-                }
-                onExportNotes={handleExportNotes}
-                onExportLabReport={handleExportLabReport}
-                teacherMessage={teacherMessage}
-              />
+                <LabSheet
+                  sim={sim}
+                  vals={vals}
+                  calc={calc}
+                  doneMap={meta.done}
+                  quizAnswers={meta.quizAnswers}
+                  onAnswerQuiz={(qKey, idx, ok) => handleAnswerQuiz(qKey, idx, ok, false)}
+                  changeNote={
+                    changeNotes[sim.id] ||
+                    'Adjust any parameter slider and release it to see the exact before-and-after change delta.'
+                  }
+                  labNote={meta.notes[sim.id] || ''}
+                  onSaveLabNote={(text) =>
+                    setMeta((prev) => ({ ...prev, notes: { ...prev.notes, [sim.id]: text } }))
+                  }
+                  onExportNotes={handleExportNotes}
+                  onExportLabReport={handleExportLabReport}
+                  teacherMessage={teacherMessage}
+                />
               </div>
             </div>
           </>
         )}
 
-        {activeTab === 'missions' && <MissionsView doneMap={meta.done} onOpenSim={selectSim} />}
+        <Suspense fallback={<LazyFallback />}>
+          {activeTab === 'missions' && <MissionsView doneMap={meta.done} onOpenSim={selectSim} />}
 
-        {activeTab === 'quiz' && (
-          <QuizArenaView
-            sims={SIMS}
-            onOpenSim={selectSim}
-            onQuizXp={(xpDelta, label) => awardProgress(xpDelta, 1, label)}
-          />
-        )}
+          {activeTab === 'quiz' && (
+            <QuizArenaView
+              sims={SIMS}
+              onOpenSim={selectSim}
+              onQuizXp={(xpDelta, label) => awardProgress(xpDelta, 1, label)}
+            />
+          )}
 
-        {activeTab === 'mastery' && (
-          <MasteryView
+          {activeTab === 'mastery' && (
+            <MasteryView
+              sims={SIMS}
+              doneMap={meta.done}
+              notesMap={meta.notes}
+              streakState={meta.streakState}
+              onExportNotes={handleExportNotes}
+              onSelectSubjectInExplore={(topic) => {
+                setSubjectFilter(topic);
+                const first = SIMS.find((s) => s.topic === topic);
+                if (first) selectSim(first.id);
+                else setActiveTab('explore');
+              }}
+            />
+          )}
+
+          {activeTab === 'teacher' && (
+            <TeacherPanel
+              sims={SIMS}
+              currentSimId={sim.id}
+              onPreviewAssignment={(simId, note, requireChallenge) => {
+                setTeacherMessage(note || undefined);
+                if (requireChallenge) {
+                  setMeta((prev) => ({ ...prev, challengeMode: true }));
+                }
+                selectSim(simId);
+              }}
+            />
+          )}
+        </Suspense>
+      </main>
+
+      <Suspense fallback={null}>
+        {helpOpen && <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />}
+
+        {atlasOpen && (
+          <SubjectAtlasModal
+            open={atlasOpen}
+            onClose={() => setAtlasOpen(false)}
             sims={SIMS}
             doneMap={meta.done}
-            notesMap={meta.notes}
-            streakState={meta.streakState}
-            onExportNotes={handleExportNotes}
-            onSelectSubjectInExplore={(topic) => {
+            onSelectSubject={(topic) => {
               setSubjectFilter(topic);
               const first = SIMS.find((s) => s.topic === topic);
               if (first) selectSim(first.id);
-              else setActiveTab('explore');
+              setAtlasOpen(false);
             }}
           />
         )}
 
-        {activeTab === 'teacher' && (
-          <TeacherPanel
-            sims={SIMS}
-            currentSimId={sim.id}
-            onPreviewAssignment={(simId, note) => {
-              setTeacherMessage(note);
-              selectSim(simId);
+        {tutorOpen && (
+          <LabAssistant
+            sim={sim}
+            vals={vals}
+            calc={calc}
+            formulaStr={formulaStr}
+            open={tutorOpen}
+            onToggleOpen={() => setTutorOpen((o) => !o)}
+            onAppendLabNote={(snippet) => {
+              setMeta((prev) => {
+                const existing = (prev.notes[sim.id] || '').trim();
+                const joined = existing ? `${existing}\n\n${snippet}` : snippet;
+                return { ...prev, notes: { ...prev.notes, [sim.id]: joined } };
+              });
+              showToast('Saved insight to My Lab Notes!');
             }}
           />
         )}
-      </main>
+      </Suspense>
 
-      <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
-
-      <SubjectAtlasModal
-        open={atlasOpen}
-        onClose={() => setAtlasOpen(false)}
-        sims={SIMS}
-        doneMap={meta.done}
-        onSelectSubject={(topic) => {
-          setSubjectFilter(topic);
-          const first = SIMS.find((s) => s.topic === topic);
-          if (first) selectSim(first.id);
-          setAtlasOpen(false);
-        }}
-      />
-
-      {/* Mobile Slide-Over Experiment Switcher Drawer */}
       {mobileLibraryOpen && (
         <div
           className="fixed inset-0 z-50 lg:hidden flex"
@@ -846,26 +872,10 @@ export default function App() {
         </div>
       )}
 
-      <LabAssistant
-        sim={sim}
-        vals={vals}
-        calc={calc}
-        formulaStr={formulaStr}
-        open={tutorOpen}
-        onToggleOpen={() => setTutorOpen((o) => !o)}
-        onAppendLabNote={(snippet) => {
-          setMeta((prev) => {
-            const existing = (prev.notes[sim.id] || '').trim();
-            const joined = existing ? `${existing}\n\n${snippet}` : snippet;
-            return { ...prev, notes: { ...prev.notes, [sim.id]: joined } };
-          });
-          showToast('Saved insight to My Lab Notes!');
-        }}
-      />
-
       {toastMsg && (
         <div
           role="status"
+          aria-live="polite"
           className="fixed bottom-4 left-4 z-50 px-4 py-2.5 rounded-lg bg-[var(--sf)] border border-[var(--ac)] text-[var(--ink)] text-sm font-semibold shadow-lg"
         >
           {toastMsg}

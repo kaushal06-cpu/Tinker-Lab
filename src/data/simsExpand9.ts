@@ -1324,4 +1324,91 @@ export const SIMS_EXPAND_9: SimDef[] = [
       banner: 'Longer waterlines stretch longer bow waves — raising displacement hull speed via 1.34√L!',
     }),
   }),
+  makeExpLab({
+    id: 'fluid_cavitation_propeller',
+    topic: 'Fluid Dynamics & Aerodynamics',
+    lvl: 'Intermediate',
+    name: 'Propeller cavitation & boiling bubbles',
+    blurb: 'Spin a submerged marine propeller faster until local suction drops below water vapor pressure—boiling cold water into shockwave micro-bubbles!',
+    btn: 'Spin propeller blade',
+    vars: [
+      ['tipVel', 'Blade tip speed', 6, 30, 1, 14, 'm/s'],
+      ['depthM', 'Submersion depth', 1, 12, 1, 3, 'm'],
+    ],
+    calc: (s) => {
+      const pLocal = 101.3 + 9.81 * s.depthM; // kPa hydrostatic pressure
+      const pDynamic = 0.5 * 1000 * s.tipVel * s.tipVel / 1000; // kPa suction drop
+      const pTip = pLocal - pDynamic;
+      const pVapor = 2.34; // kPa at 20 °C
+      const sigma = (pLocal - pVapor) / Math.max(0.1, pDynamic);
+      const cavitating = pTip <= pVapor;
+      return { pLocal, pDynamic, pTip, sigma, cavitating };
+    },
+    formula: (_s, c) =>
+      `Local Suction P_tip = ${f(c.pLocal, 1)} − ${f(c.pDynamic, 1)} = ${f(c.pTip, 1)} kPa (Vapor = 2.3 kPa · σ = ${f(c.sigma, 2)})`,
+    main: (c) => ['Tip pressure', c.pTip, 'kPa'],
+    read: (c) => [
+      ['Tip absolute pressure', `${f(c.pTip, 1)} kPa`],
+      ['Cavitation number σ', f(c.sigma, 2)],
+      ['Bubble regime', c.cavitating ? 'Cavitating! Shock bubbles form' : 'Smooth laminar flow'],
+    ],
+    idea: (_s, c) =>
+      `By Bernoulli’s principle, fast-spinning propeller tips create intense low-pressure suction (${f(c.pDynamic, 1)} kPa drop). If pressure falls below 2.34 kPa, cold water boils into vapor bubbles that violently implode on blades!`,
+    goal: G(
+      'Prevent destructive cavitation: keep blade tip pressure ≥ 25 kPa while running at ≥ 15 m/s tip speed!',
+      ['Spin blade tip speed ≥ 15 m/s.', 'Increase submersion depth so hydrostatic pressure keeps tip pressure ≥ 25 kPa.'],
+      ['At 15 m/s, dynamic drop is 112.5 kPa; submerge ≥ 4 m so ambient pressure reaches ≥ 140 kPa.'],
+      (s, c) => s.tipVel >= 15 && c.pTip >= 25,
+      (s, c) => `Tip speed ${s.tipVel} m/s gives P_tip = ${f(c.pTip, 1)} kPa. Need tip ≥ 15 m/s and P_tip ≥ 25 kPa.`
+    ),
+    predict: Q(
+      'How can cold ocean water boil around a fast ship propeller without any heat added?',
+      [
+        'Fast flow lowers local pressure below water’s vapor pressure so boiling happens at room temperature!',
+        'Friction heats the entire ocean',
+        'Salt raises vapor pressure',
+      ],
+      0,
+      'Boiling depends on both temperature AND pressure—lowering pressure below 2.3 kPa vaporizes cold water!'
+    ),
+    quiz: [
+      Q(
+        'Why do collapsing cavitation bubbles pit and erode solid bronze or steel propeller blades?',
+        [
+          'Asymmetric bubble collapse shoots supersonic liquid micro-jets & shockwaves directly into the metal!',
+          'Bubbles dissolve bronze chemically',
+          'Steam freezes the blade',
+        ],
+        0,
+        'Imploding vapor cavities focus supersonic water jets onto tiny spots, fatiguing metal over time.'
+      ),
+      Q(
+        'Submarines dive deeper during high-speed runs primarily to…',
+        [
+          'Raise ambient water pressure so propeller blades avoid noisy cavitation bubbles!',
+          'Cool their hulls faster',
+          'Reduce water density',
+        ],
+        0,
+        'Higher hydrostatic pressure at depth raises the cavitation threshold for silent high-speed propulsion.'
+      ),
+    ],
+    viz: (s, c) => ({
+      kind: 'curve',
+      xMin: 6,
+      xMax: 30,
+      yMin: -100,
+      yMax: 220,
+      xLabel: 'Propeller Blade Tip Speed (m/s)',
+      yLabel: 'Tip Absolute Pressure (kPa)',
+      fn: (v) => 101.3 + 9.81 * s.depthM - 0.5 * v * v,
+      curX: s.tipVel,
+      curLabel: `${s.tipVel} m/s: ${f(c.pTip, 1)} kPa`,
+      targetY: 2.34,
+      targetLabel: 'Vapor Boil Limit (2.3 kPa)',
+      step1: `Depth ${s.depthM} m · Tip ${s.tipVel} m/s`,
+      step2: c.cavitating ? 'Cold Boiling Cavitation!' : 'Safe Flow ✓',
+      banner: 'Faster tip speed drops local pressure quadratically (½ρv²) toward the 2.3 kPa vapor threshold!',
+    }),
+  }),
 ];

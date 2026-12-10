@@ -5,6 +5,28 @@ let mute = false;
 let activeNodes: AudioScheduledSourceNode[] | null = null;
 let compressor: DynamicsCompressorNode | null = null;
 
+type CaptionListener = (caption: string) => void;
+const captionListeners = new Set<CaptionListener>();
+let latestAudioCaption = '';
+
+export function subscribeAudioCaptions(listener: CaptionListener): () => void {
+  captionListeners.add(listener);
+  return () => {
+    captionListeners.delete(listener);
+  };
+}
+
+export function getLatestAudioCaption(): string {
+  return latestAudioCaption;
+}
+
+export function emitAudioCaption(caption: string): void {
+  const trimmed = caption.trim();
+  if (!trimmed) return;
+  latestAudioCaption = trimmed;
+  captionListeners.forEach((fn) => fn(trimmed));
+}
+
 export function setMuted(m: boolean): void {
   mute = m;
   if (mute) stopAudio();
@@ -17,7 +39,9 @@ export function isMuted(): boolean {
 function getAC(): AudioContext | null {
   if (mute || typeof window === 'undefined') return null;
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return null;
     if (!AC) {
       AC = new AudioCtx();
@@ -39,12 +63,15 @@ function getDest(ctx: AudioContext): AudioNode {
   return compressor || ctx.destination;
 }
 
-export function computeGainForSim(snd: SimDef['snd'], s: Record<string, any>, c: Record<string, any>): number {
+export function computeGainForSim(
+  snd: SimDef['snd'],
+  s: Record<string, any>,
+  c: Record<string, any>
+): number {
   if (snd.vol) {
     return Math.max(0.001, Math.min(0.45, snd.vol(s, c)));
   }
   if (typeof s.db === 'number') {
-    // Logarithmic perceptual mapping for 0 dB .. 140 dB
     if (s.db <= 0) return 0.001;
     const norm = Math.max(0, Math.min(1, s.db / 140));
     return 0.002 + 0.36 * Math.pow(norm, 2.1);
@@ -56,7 +83,35 @@ export function computeGainForSim(snd: SimDef['snd'], s: Record<string, any>, c:
   return 0.08;
 }
 
-function ping(ctx: AudioContext, freq: number, t: number, len = 0.4, v = 0.1, ty: OscillatorType = 'triangle'): OscillatorNode {
+export function describeSimSound(
+  sim: Pick<SimDef, 'name' | 'snd'>,
+  s: Record<string, any>,
+  c: Record<string, any>
+): string {
+  const w0 = sim.snd;
+  if (!w0) return '';
+  const evalVal = (q: number | ((s0: Record<string, any>, c0: Record<string, any>) => number)) =>
+    typeof q === 'function' ? q(s, c) : q;
+  const startHz = Math.round(Math.max(20, Math.min(20000, evalVal(w0.a))));
+  const endHz = Math.round(Math.max(20, Math.min(20000, evalVal(w0.b))));
+  const durSec = Math.max(0.3, evalVal(w0.d)).toFixed(1);
+  const trend =
+    Math.abs(endHz - startHz) < 8
+      ? `steady ${startHz} Hz tone`
+      : endHz > startHz
+        ? `rising pitch (${startHz} Hz → ${endHz} Hz)`
+        : `falling pitch (${startHz} Hz → ${endHz} Hz)`;
+  return `${sim.name}: ${trend} over ${durSec}s${mute ? ' [muted]' : ''}`;
+}
+
+function ping(
+  ctx: AudioContext,
+  freq: number,
+  t: number,
+  len = 0.4,
+  v = 0.1,
+  ty: OscillatorType = 'triangle'
+): OscillatorNode {
   const o = ctx.createOscillator();
   const g = ctx.createGain();
   o.type = ty;
@@ -85,8 +140,10 @@ export function stopAudio(): void {
 }
 
 export function playSimSound(sim: SimDef, s: Record<string, any>, c: Record<string, any>): void {
+  if (!sim.snd) return;
+  emitAudioCaption(describeSimSound(sim, s, c));
   const ctx = getAC();
-  if (!ctx || !sim.snd) return;
+  if (!ctx) return;
   stopAudio();
   try {
     const w0 = sim.snd;
@@ -102,7 +159,7 @@ export function playSimSound(sim: SimDef, s: Record<string, any>, c: Record<stri
     const nodes: AudioScheduledSourceNode[] = [];
     const o = ctx.createOscillator();
     const g = ctx.createGain();
-    o.type = w0.real ? 'sine' : (w0.w || 'sine');
+    o.type = w0.real ? 'sine' : w0.w || 'sine';
     o.frequency.setValueAtTime(a, n);
     if (w0.real) {
       o.frequency.linearRampToValueAtTime(b, n + d);
@@ -154,6 +211,10 @@ export function playSimSound(sim: SimDef, s: Record<string, any>, c: Record<stri
 }
 
 export function playBeatSound(f1: number, f2: number, dur = 3): void {
+  const beatHz = Math.abs(f1 - f2);
+  emitAudioCaption(
+    `Acoustic beats: ${Math.round(f1)} Hz + ${Math.round(f2)} Hz (${beatHz.toFixed(1)} Hz pulse rate)${mute ? ' [muted]' : ''}`
+  );
   const ctx = getAC();
   if (!ctx) return;
   stopAudio();
@@ -183,6 +244,7 @@ export function playBeatSound(f1: number, f2: number, dur = 3): void {
 }
 
 export function playWinChime(): void {
+  emitAudioCaption(`Goal achieved chime (ascending major arpeggio)${mute ? ' [muted]' : ''}`);
   const ctx = getAC();
   if (!ctx) return;
   const n = ctx.currentTime;
@@ -190,6 +252,7 @@ export function playWinChime(): void {
 }
 
 export function playCorrectSound(): void {
+  emitAudioCaption(`Correct answer chime (rising interval)${mute ? ' [muted]' : ''}`);
   const ctx = getAC();
   if (!ctx) return;
   const n = ctx.currentTime;
@@ -198,6 +261,7 @@ export function playCorrectSound(): void {
 }
 
 export function playWrongSound(): void {
+  emitAudioCaption(`Incorrect cue (descending tone)${mute ? ' [muted]' : ''}`);
   const ctx = getAC();
   if (!ctx) return;
   const n = ctx.currentTime;
@@ -209,4 +273,27 @@ export function playTick(): void {
   const ctx = getAC();
   if (!ctx) return;
   ping(ctx, 660, ctx.currentTime, 0.06, 0.02, 'sine');
+}
+
+export function sanitizeTranscriptOutput(raw: string): string {
+  const trimmed = raw
+    .trim()
+    .replace(/^["'`]+|["'`]+$/g, '')
+    .trim();
+  if (!trimmed) return '';
+  if (
+    /^(?:\d{1,2}:)?\d{1,2}:\d{2}(?:\.\d+)?(?:\s*[-–—]\s*(?:\d{1,2}:)?\d{1,2}:\d{2}(?:\.\d+)?)?$/.test(
+      trimmed
+    )
+  ) {
+    return '';
+  }
+  if (
+    /^[\[(]\s*(?:silence|silent|no speech|no audio|inaudible|blank_audio|blank audio|music|noise|background noise|unintelligible|pause)\s*[\])]$/i.test(
+      trimmed
+    )
+  ) {
+    return '';
+  }
+  return trimmed;
 }
