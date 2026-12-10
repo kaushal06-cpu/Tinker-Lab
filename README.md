@@ -5,109 +5,447 @@
 <img width="1863" height="910" alt="Screenshot 2026-12-10 094821" src="https://github.com/user-attachments/assets/a6b05d6a-83ac-4bd3-bece-4726cfebe943" />
 <img width="848" height="845" alt="Screenshot 2026-12-10 095013" src="https://github.com/user-attachments/assets/679f67c6-cf18-4459-ae7c-9c7911bb9a22" />
 <img width="1877" height="908" alt="Screenshot 2026-12-10 095138" src="https://github.com/user-attachments/assets/c2e08999-f038-4b5b-8afe-6cc4a0083386" />
-# Tinker Lab — Interactive STEM Experimentation Studio
+# 🔬 Tinker Lab — An Interactive AI-Powered STEM Learning Ecosystem
 
-Tinker Lab helps students move from passively memorizing textbook formulas to building deep intuition by manipulating variables, running real-time visual simulations, predicting outcomes, and reasoning through concepts with a context-aware AI Lab Mentor.
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/6f4cea88-6267-4f55-ad3d-8c4344893874" alt="Tinker Lab Preview" width="100%" />
+</p>
 
----
+<p align="center">
+  <strong>Don't just learn science. Experiment with it. Understand it. Master it.</strong>
+</p>
 
-## 1. Chosen Vertical
+<p align="center">
+  <a href="https://tinker-lab.ai.studio">🚀 Live Demo</a> •
+  <a href="https://github.com/kaushal06-cpu/Tinker-Lab">💻 Source Code</a>
+</p>
 
-**Education & EdTech (Active Conceptual STEM Learning)**  
-Target learners include middle/high-school students, undergraduate STEM learners, self-learners, and classroom teachers who need hands-on conceptual laboratories across physics, math, chemistry, biology, computer science, engineering, and interdisciplinary sciences without physical lab barriers.
-
----
-
-## 2. Approach and Logic
-
-### Inquiry-First Learning Loop
-Rather than presenting isolated animations or static calculators, every experiment in Tinker Lab follows a structured five-stage scientific inquiry cycle:
-
-1. **Predict** — Students lock in a hypothesis before touching controls (`predict` prompt with instant misconception feedback).
-2. **Experiment** — Learners adjust real-time physical/mathematical variables via sliders, toggles, presets, and interactive stage actions (`vars`, `init`, `presets`).
-3. **Observe** — A responsive HiDPI HTML5 Canvas renders live mechanics, circuits, fields, plots, or systems alongside live derived equations and readouts (`calc`, `formula`, `readout`).
-4. **Analyze** — Built-in **Parameter Sensitivity Sweep** plots (`SweepChart`) and **Snapshot A/B Comparison** (`SnapshotCompare`) quantify how changing one parameter affects target outputs.
-5. **Check & Reflect** — Each lab includes guided target challenges (`goal` with progressive hints and goal-completion feedback), per-concept quizzes, Markdown **Lab Notes** export, and an **Unlimited Quiz Arena** combining procedural numerical/formula problem generation with optional AI-generated problems.
-
-### Breadth & Balanced Curriculum (749 Labs across 37 Subjects)
-All 37 subjects contain at least **20 interactive laboratories** (749 total simulations), ranging from *Mechanics*, *Electricity*, *Chemistry*, *Biology*, and *Mathematics* to *Quantum & Modern Physics*, *Fluid Dynamics & Aerodynamics*, *Cryptography & Security*, *Robotics & Control*, *Data Science & Machine Learning*, *Thermodynamics & Heat*, and *Renewable Energy & Smart Grids*.
-
-### Dynamic Context-Aware AI Lab Mentor
-The assistant dynamically reads the active simulation state on every turn:
-- **Live Context Grounding**: Injects the current experiment title, domain, governing formula, live slider inputs, and computed outputs into the system prompt.
-- **4 Pedagogical Personas**:
-  - **Balanced Tutor** (`standard`): Direct intuition, plain-language explanation, and real-world analogy.
-  - **Explain Simply / ELI5** (`eli5`): Everyday analogies with zero unnecessary jargon.
-  - **Step-by-Step Coach** (`steps`): Numbered derivation using the student's live slider values.
-  - **Socratic Guide** (`socratic`): Diagnostic guiding questions rather than giving away the answer immediately.
-- **3 Reasoning Modes**: **Smart** (`smart`), **Fast** (`fast`), and **Deep** (`deep`), backed by automatic multi-model fallback/cooldown tracking if a quota or transient timeout occurs.
-- **Multimodal & Grounded Tools**: Optional Google Search grounding with safe source attribution, image upload/clipboard paste analysis (diagrams, handwritten equations, screenshots), resilient speech-to-text microphone input (Web Speech API + high-reliability WAV capture via `/api/tutor/stt`), and optional text-to-speech playback.
-- **Clean Math & Markdown Rendering**: Formats equations and explanations cleanly without raw `$` / `$$` LaTeX noise.
-
-### Teacher Assignment Studio & Challenge Mode
-Educators can configure custom shareable URLs (`?sim=<id>&a=<base64-assignment>&challenge=1`) with custom lab instructions, locked presets, and **High-Contrast Challenge Mode** that hides hints/answers during classroom assessments.
+<p align="center">
+  <img src="https://img.shields.io/badge/PromptWars-×%207Blocks-8B5CF6?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/AI-Powered-06B6D4?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/Subjects-37-10B981?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/Interactive_Labs-749-F59E0B?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" />
+</p>
 
 ---
 
-## 3. How the Solution Works
+## 🌍 What is Tinker Lab?
 
-### Architecture Overview
-- **Frontend (`src/`)**: React 19 + TypeScript + Tailwind CSS v4 SPA bundled via Vite (`vite.config.ts`).
-  - **Core Simulation Stage (`src/components/SimStage.tsx`)**: HiDPI HTML5 `<canvas>` loop capped at `2.5` DPR, theme-palette caching (eliminating per-frame DOM style lookups), direct ref progress updates, automatic draw skipping on paused/hidden tabs, and interactive canvas drag/click support.
-  - **Library & Quick Switching (`src/components/LibrarySidebar.tsx`)**: Memoized subject filtering, search (`/`), subject counts, favorites, and mobile-friendly drawer navigation.
-  - **Lazy-Loaded Secondary Views (`src/App.tsx`)**: *Missions*, *Quiz Arena*, *Mastery & Streaks*, *Help/Shortcuts*, and *Subject Atlas* load on demand via `React.lazy` + `Suspense`.
-  - **Debounced Persistence (`src/utils/storage.ts`)**: Persists completion progress, XP/streaks, lab notes, theme (`Paper`, `Atelier`, `Blueprint`), and preferences to `localStorage` with `pagehide` flush.
-- **Backend (`server.ts`, `server/tutorService.ts`, `server/security.ts`)**: Express server serving the Vite dev middleware in development or built static assets (`dist/`) in production, plus `/api/*` endpoints:
-  - `GET /api/health` — Readiness probe indicating whether `GEMINI_API_KEY` is configured.
-  - `POST /api/tutor/stream` — Server-Sent Events (SSE) streaming tutor responses with heartbeat keepalive and graceful fallback.
-  - `POST /api/tutor/stt` — Speech-to-text transcription for microphone WAV recordings.
-  - `POST /api/quiz/generate` — Structured JSON quiz question generation aligned to the active simulation.
+Traditional education often asks students to memorize formulas, understand diagrams, and accept scientific outcomes without experiencing how they actually happen.
 
-### Engineering & Quality Pillars
-- **Security**:
-  - Prototype-pollution key stripping (`stripUnsafeKeys`) on incoming JSON payloads.
-  - Strict payload/MIME/base64 validation for uploaded images and audio, plus strict `http`/`https` validation on grounding source URLs.
-  - Memory-bounded sliding-window per-IP rate limiting (`40 req/min`) on `/api/tutor/*` and `/api/quiz/*`.
-  - Defensive HTTP headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Cross-Origin-Resource-Policy`, scoped `Permissions-Policy`, `x-powered-by` disabled) and sanitized JSON/payload error middleware without stack-trace leakage.
-- **Efficiency**:
-  - Route/view code-splitting via `React.lazy`, memoized sidebar indexing, idle canvas skipping, capped DPR, and client-side image compression before multimodal upload.
-  - Single-branch repository kept cleanly under **10 MB** (~3.8 MB excluding build/tool caches).
-- **Accessibility**:
-  - Skip-to-main navigation link (`#main-content`), ARIA live announcements, `aria-current`, `aria-pressed`, `aria-valuetext`, `Escape` closing for drawers/modals, and full keyboard stage activation (`Enter`/`Space` on canvas or dedicated action buttons).
-  - **Live Visual & Sound Captions** (`data-testid="live-captions-bar"`, `C` toggle) synchronizing WebAudio sound synthesis cues (`src/utils/audio.ts`) with readable on-screen descriptions.
-  - Three readable themes (`Paper`, `Atelier`, `Blueprint`) and keyboard shortcuts (`R`, `P`, `,`, `.`, `/`, `C`, `?`, `Esc`).
-- **Testing**:
-  - Automated Node test suite (`npm test`) validating simulation calculation invariants, procedural quiz logic, tutor formatting/sanitization, server security utilities (rate limiter, key stripping, URL/base64 checks), audio captions, and full curriculum completeness across all 749 sims and 37 subjects.
+But what if students could change the variables themselves, predict the outcome, run experiments, observe the results, and understand the science behind them?
 
-### Local Setup & Verification Commands
+**That's the idea behind Tinker Lab.**
 
-1. **Prerequisites**: Node.js `v20+` (verified on `v22.23.5`) and `npm`.
-2. **Install dependencies**:
-   ```bash
-   npm install
-   ```
-3. **Configure environment** (optional for offline sims/procedural quizzes; required for AI Tutor, AI Quiz, and Gemini STT):
-   ```bash
-   cp .env.example .env
-   # Edit .env and set GEMINI_API_KEY="your_api_key_here"
-   ```
-4. **Run in development** (serves client + API on `http://localhost:3000`):
-   ```bash
-   npm run dev
-   ```
-5. **Run verification checks**:
-   ```bash
-   npm test       # Runs unit & curriculum integrity tests (tsx --test src/**/*.test.ts)
-   npm run lint   # TypeScript type-checking (tsc --noEmit)
-   npm run build  # Production bundle (vite build)
-   npm start      # Runs production server (node server.ts)
-   ```
+Tinker Lab is an AI-powered interactive STEM experimentation and learning platform designed to transform passive learning into active discovery.
+
+It brings together interactive scientific simulations, AI-powered tutoring, subject-wise learning, assessments, teacher-guided assignments, and personalized learning progress in one unified environment.
+
+Instead of simply telling students how something works, Tinker Lab lets them discover it.
+
+### 🚀 Explore the platform
+
+**[https://tinker-lab.ai.studio](https://tinker-lab.ai.studio)**
 
 ---
 
-## 4. Assumptions Made
+## ✨ What Makes Tinker Lab Different?
 
-- **AI API Key Availability**: A valid `GEMINI_API_KEY` environment variable (configured via `.env` or runtime secrets) is assumed for streaming AI Tutor answers, multimodal image analysis, AI-generated quiz questions, and server-side audio transcription. All 749 interactive simulations, parameter sweeps, snapshot comparisons, guided goals, lab notes, and procedural quizzes run fully without an external API key.
-- **Browser Capabilities**: Interactive audio cues and voice input assume a modern browser supporting WebAudio and microphone capture permissions (with text/keyboard fallbacks always available).
-- **Client-Side Persistence**: Student mastery progress, streaks, favorites, and lab notes are persisted in browser `localStorage` so learners can start immediately with zero login friction; clearing site data resets local progress unless exported as a Markdown Lab Report.
-- **Repository Hygiene**: Generated artifacts (`dist/`, `node_modules/`, `.aistudio/`, `.playwright-cli/`, and `.env`) are excluded via `.gitignore` so the public single-branch GitHub repository stays compact and well below the 10 MB submission limit.
+Tinker Lab is designed around one central philosophy:
+
+> Learn by predicting. Understand by experimenting. Improve by reflecting.
+
+Most learning platforms focus on delivering information. Tinker Lab focuses on helping students interact with concepts and understand the relationship between variables, equations, and real-world outcomes.
+
+Its learning experience combines five stages:
+
+| Stage | Learning experience |
+|---|---|
+| 01. Predict | Form a hypothesis before performing an experiment. |
+| 02. Experiment | Manipulate variables using interactive controls. |
+| 03. Observe | Watch real-time visual changes and calculated results. |
+| 04. Analyze | Compare outcomes, explore parameter sensitivity, and understand relationships. |
+| 05. Reflect | Complete challenges, answer questions, and strengthen understanding. |
+
+This inquiry-first approach makes experimentation the foundation of learning.
+
+---
+
+## 🧪 Core Features
+
+### 1. Explore — A World of Knowledge
+
+Explore an extensive learning library containing:
+
+- **37 different subjects**
+- **749 interactive laboratories**
+- At least 20 laboratories in every subject
+- Multiple scientific and technical disciplines
+- Interactive simulations and practical experimentation
+
+Explore subjects ranging from Physics, Mathematics, Chemistry, Biology, and Computer Science to Robotics, Artificial Intelligence, Data Science, Quantum Physics, Cryptography, and Renewable Energy.
+
+Each laboratory provides an opportunity to understand concepts through experimentation rather than memorization.
+
+### 2. Missions — Learn Through Challenges
+
+Turn learning into an engaging challenge.
+
+- Subject-wise quizzes.
+- Concept-based assessments.
+- Knowledge checks across the curriculum.
+- Immediate feedback and opportunities to improve.
+
+Missions help students reinforce concepts and evaluate their understanding.
+
+### 3. Quiz Arena — Practice Without Limits
+
+An interactive question-solving environment designed for continuous practice.
+
+- Unlimited practice through procedural question generation.
+- Numerical and formula-based questions.
+- Optional AI-generated questions.
+- Questions aligned with scientific and mathematical concepts.
+
+Keep practising, challenge your understanding, and improve your problem-solving ability.
+
+### 4. Mastery — Track Your Learning Journey
+
+Learning should be measurable.
+
+Mastery helps students monitor their progress through:
+
+- Learning milestones.
+- Completion tracking.
+- XP and achievement progress.
+- Daily learning streaks.
+- Personal learning statistics.
+
+Progress and preferences are saved locally in the browser.
+
+### 5. Teacher Studio — Bring Classrooms Into the Lab
+
+Tinker Lab also supports teacher-guided learning.
+
+Teachers can create customized learning assignments with:
+
+- Specific laboratory instructions.
+- Configurable experiment presets.
+- Shareable assignment links.
+- Challenge Mode for classroom assessments.
+- Hidden hints and answers during challenges.
+
+This makes it possible to extend interactive experimentation beyond individual learning and into classroom activities.
+
+### 6. AI Lab Mentor — Your Intelligent Learning Companion
+
+Meet an AI tutor that understands the experiment you're currently performing.
+
+Unlike a generic chatbot, the Lab Mentor can receive contextual information about the active laboratory, including its title, governing formula, variable inputs, and calculated outputs.
+
+It supports four teaching personas:
+
+| Persona | Learning approach |
+|---|---|
+| Balanced Tutor | Clear explanations and real-world analogies |
+| Explain Simply | Beginner-friendly explanations |
+| Step-by-Step Coach | Structured mathematical and conceptual guidance |
+| Socratic Guide | Guiding questions that encourage independent thinking |
+
+Additional capabilities include:
+
+- Smart, Fast, and Deep reasoning modes.
+- Optional web-grounded explanations.
+- Diagram and image analysis.
+- Handwritten equation and screenshot analysis.
+- Voice input and text-to-speech support.
+- Automatic model fallback for supported AI requests.
+
+### 7. Study Tutor — Additional Learning Assistance
+
+An AI-assisted learning experience for understanding concepts and solving questions.
+
+Students can seek explanations, work through problems, and receive learning support instead of relying exclusively on static study materials.
+
+---
+
+## ⚡ Advanced Laboratory Capabilities
+
+Tinker Lab goes beyond displaying animations.
+
+Its experimentation environment includes:
+
+| Capability | Purpose |
+|---|---|
+| Live simulations | Visualize changes as experimental variables change |
+| Interactive controls | Adjust sliders, toggles, and experiment presets |
+| Live equations | Display calculated mathematical relationships |
+| Parameter Sensitivity Sweeps | Explore how individual parameters affect results |
+| Snapshot A/B Comparison | Compare different experimental configurations |
+| Guided Goals | Complete experiment-specific challenges |
+| Progressive Hints | Receive guidance while solving challenges |
+| Lab Notes | Export observations and experiment notes |
+| Quiz Integration | Test understanding of individual concepts |
+
+The simulation engine performs the calculations, while the AI Mentor uses the resulting experimental context to support explanations.
+
+---
+
+## 🧠 AI & Prompt Engineering
+
+AI in Tinker Lab is designed to support learning rather than replace the learning process.
+
+The Lab Mentor receives structured context about the active experiment, allowing its responses to relate to the student's actual experimental configuration.
+
+The AI experience incorporates:
+
+- Context-aware system instructions.
+- Structured teaching personas.
+- Multiple reasoning modes.
+- Experiment-specific inputs and outputs.
+- Structured quiz generation.
+- Grounding and source attribution where enabled.
+- Input validation and defensive request handling.
+- Fallback handling for model errors and temporary service interruptions.
+
+**Core design principle:** The simulation is responsible for experimental calculations; the AI helps students interpret and understand the results.
+
+---
+
+## 🏗️ System Architecture
+
+Tinker Lab combines an interactive browser-based frontend with a backend that supports AI-powered functionality.
+
+```mermaid
+flowchart TD
+    A["Student / Teacher"] --> B["Tinker Lab Web Application"]
+
+    B --> C["Explore & Lab Library"]
+    B --> D["Missions & Quiz Arena"]
+    B --> E["Mastery & Progress"]
+    B --> F["Teacher Assignment Studio"]
+    B --> G["AI Lab Mentor & Study Tutor"]
+
+    C --> H["Interactive Simulation Engine"]
+    H --> I["Live Calculations & Visualizations"]
+    I --> J["Experiment Results"]
+
+    J --> G
+    D --> K["Quiz Generation"]
+    F --> L["Shareable Assignments"]
+
+    G --> M["Backend API"]
+    M --> N["AI Model Integration"]
+    M --> O["Speech-to-Text"]
+    
+    E --> P["Browser Local Storage"]
+```
+
+### Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React 19 |
+| Programming | TypeScript |
+| Styling | Tailwind CSS v4 |
+| Build Tool | Vite |
+| Simulation Rendering | HTML5 Canvas |
+| Backend | Node.js, Express |
+| AI Integration | Google Gemini API |
+| AI Communication | Server-Sent Events |
+| Speech Processing | Web Speech API and backend STT |
+| Data Persistence | Browser Local Storage |
+| Deployment | Web application hosting |
+
+---
+
+## 🎯 Built Around Real Learning Outcomes
+
+Tinker Lab aims to make abstract concepts easier to understand through experimentation.
+
+Examples include:
+
+- Understanding how resistance affects electrical current.
+- Exploring the relationship between force, mass, and acceleration.
+- Investigating projectile motion by changing launch parameters.
+- Observing mathematical relationships through interactive graphs.
+- Exploring chemical and biological systems through visual models.
+- Understanding algorithms, data science, and computational concepts.
+
+The goal is not simply to provide answers, but to help learners understand why those answers are correct.
+
+---
+
+## 🛠️ Getting Started
+
+Want to explore the project or run it locally?
+
+### Prerequisites
+
+- Node.js 20 or newer.
+- npm.
+- A modern web browser.
+- Google Gemini API key for optional AI-powered functionality.
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/kaushal06-cpu/Tinker-Lab.git
+```
+
+### 2. Navigate into the project
+
+```bash
+cd Tinker-Lab
+```
+
+### 3. Install dependencies
+
+```bash
+npm install
+```
+
+### 4. Configure environment variables
+
+Copy the example environment file:
+
+```bash
+cp .env.example .env
+```
+
+Add your Gemini API key to the `.env` file:
+
+```env
+GEMINI_API_KEY=your_gemini_api_key
+```
+
+Keep API credentials private. Never commit your `.env` file.
+
+### 5. Start the development server
+
+```bash
+npm run dev
+```
+
+Open the local URL printed by the development server, normally:
+
+```text
+http://localhost:3000
+```
+
+### 6. Build for production
+
+```bash
+npm run build
+```
+
+### 7. Run tests
+
+```bash
+npm test
+```
+
+Optional additional checks:
+
+```bash
+npm run lint
+```
+
+**Note:** Interactive simulations and procedural quizzes can work without an external AI API key. AI-powered tutoring, optional AI quiz generation, and server-side speech transcription require the corresponding configuration.
+
+---
+
+## 🔒 Security, Performance & Accessibility
+
+Tinker Lab incorporates several engineering considerations:
+
+- Server-side handling of AI API credentials.
+- Request validation and defensive input handling.
+- API rate limiting.
+- Secure HTTP response headers.
+- Sanitized error responses.
+- Lazy loading of secondary application views.
+- Optimized Canvas rendering.
+- Responsive navigation.
+- Keyboard-accessible interactions.
+- Screen-reader announcements.
+- Reduced-motion support.
+- Live visual and sound captions.
+
+Student learning progress and preferences are stored in browser Local Storage. Clearing browser site data can reset locally stored progress.
+
+---
+
+## 🏆 Hackathon Innovation & Impact
+
+**Challenge:** PromptWars × 7Blocks
+
+Tinker Lab brings together several important dimensions of modern education.
+
+| Judging dimension | Tinker Lab's contribution |
+|---|---|
+| Innovation | An integrated interactive STEM experimentation and AI-assisted learning environment |
+| Prompt Engineering | Context-aware tutoring, structured teaching personas, and experiment-grounded explanations |
+| Working Prototype | A deployed web application with multiple connected learning modules |
+| Technical Complexity | Interactive Canvas simulations, calculation systems, AI integration, and backend services |
+| Real-World Impact | More accessible hands-on learning for students and teachers |
+| Creativity | Inquiry-first learning, guided experiments, challenges, and progress tracking |
+| Presentation | A unified learning experience with multiple ways to explore and practise |
+
+### Our Vision
+
+We believe that every student should have the opportunity to experiment, explore, question, and discover — regardless of whether they have access to a physical laboratory.
+
+Tinker Lab aims to make practical learning more accessible, engaging, and understandable.
+
+---
+
+## 🔮 Future Possibilities
+
+The long-term vision for Tinker Lab includes:
+
+- More interactive subjects and specialized laboratories.
+- Deeper personalized learning experiences.
+- Expanded teacher and classroom capabilities.
+- More advanced scientific simulations.
+- Collaborative experimentation.
+- Expanded learning analytics.
+- Additional accessibility and multilingual learning capabilities.
+
+These are future development directions, not claims that every capability is already implemented.
+
+---
+
+## 👨‍💻 Project Information
+
+**Project:** Tinker Lab  
+**Category:** AI-Powered Education / EdTech  
+**Challenge:** PromptWars × 7Blocks  
+**Developer:** Kaushal Dabhi
+
+**Live Application:**  
+https://tinker-lab.ai.studio
+
+**GitHub Repository:**  
+https://github.com/kaushal06-cpu/Tinker-Lab
+
+---
+
+## ❤️ A Final Thought
+
+Education should not stop at reading, memorizing, and remembering.
+
+It should encourage curiosity, experimentation, creativity, and discovery.
+
+With Tinker Lab, we want to move learning beyond the textbook and bring experimentation into every student's learning journey.
+
+**Don't just study the world. Experiment with it.**
+
+<p align="center">
+  <strong>Built with curiosity, creativity, and a passion for learning. 🔬</strong>
+</p>
+
+<p align="center">
+  #TinkerLab #PromptWars #PromptWarsX7Blocks #AI #EdTech #STEM #InteractiveLearning #ArtificialIntelligence
+</p>
