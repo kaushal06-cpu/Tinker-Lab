@@ -791,6 +791,7 @@ export const SIMS_NEW_6: SimDef[] = [
     blurb: 'Push a piston down at constant temperature and watch gas pressure climb inversely (P × V = constant).',
     btn: 'Compress cylinder',
     dur: 2.5,
+    idleAnim: true,
     snd: { w: 'sine', a: 180, b: 420, d: 1.5, n: [392] },
     vars: [['vol', 'Container volume V', 0.5, 4.0, 0.25, 2.0, 'L']],
     calc: (s) => {

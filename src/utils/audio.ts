@@ -276,24 +276,19 @@ export function playTick(): void {
 }
 
 export function sanitizeTranscriptOutput(raw: string): string {
-  const trimmed = raw
+  let cleaned = raw
     .trim()
     .replace(/^["'`]+|["'`]+$/g, '')
     .trim();
-  if (!trimmed) return '';
-  if (
-    /^(?:\d{1,2}:)?\d{1,2}:\d{2}(?:\.\d+)?(?:\s*[-–—]\s*(?:\d{1,2}:)?\d{1,2}:\d{2}(?:\.\d+)?)?$/.test(
-      trimmed
-    )
-  ) {
-    return '';
+  if (!cleaned) return '';
+
+  const timestampToken = /^(?:\d{1,2}:)?\d{1,2}:\d{2}(?:\.\d+)?(?:\s*[-–—]\s*(?:\d{1,2}:)?\d{1,2}:\d{2}(?:\.\d+)?)?\s*/;
+  const noiseToken = /^[\[(]\s*(?:silence|silent|no speech|no audio|inaudible|blank_audio|blank audio|music|noise|background noise|unintelligible|pause)\s*[\])]\s*/i;
+
+  let prev = '';
+  while (cleaned && cleaned !== prev) {
+    prev = cleaned;
+    cleaned = cleaned.replace(timestampToken, '').replace(noiseToken, '').trim();
   }
-  if (
-    /^[\[(]\s*(?:silence|silent|no speech|no audio|inaudible|blank_audio|blank audio|music|noise|background noise|unintelligible|pause)\s*[\])]$/i.test(
-      trimmed
-    )
-  ) {
-    return '';
-  }
-  return trimmed;
+  return cleaned;
 }

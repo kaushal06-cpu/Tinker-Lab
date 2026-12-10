@@ -5,22 +5,13 @@ import {
   ChevronLeft,
   ChevronRight,
   FunctionSquare,
-  HelpCircle,
   Lock,
-  Maximize2,
-  MessageSquare,
-  Minimize2,
   MousePointerClick,
   Pause,
   Pin,
   Play,
   RotateCcw,
-  ShieldCheck,
-  Star,
   TrendingUp,
-  Type,
-  Volume2,
-  VolumeX,
   XCircle,
 } from 'lucide-react';
 import type { DrawContext, SimDef, SnapshotRecord } from '../types/sim';
@@ -28,11 +19,10 @@ import type { StudioTheme } from '../utils/storage';
 import { computeAnimState } from '../utils/simLogic';
 import { f } from '../utils/canvasHelpers';
 import { getLatestAudioCaption, subscribeAudioCaptions } from '../utils/audio';
-import { SubjectBadge } from './SubjectBadge';
 import { SweepChart } from './SweepChart';
 import { SnapshotCompare } from './SnapshotCompare';
-
-const LOGIC_GATES = ['AND', 'OR', 'NOT', 'NAND', 'NOR', 'XOR', 'XNOR'];
+import { StageToolbar } from './stage/StageToolbar';
+import { StageControls } from './stage/StageControls';
 
 interface ThemePalette {
   ink: string;
@@ -353,7 +343,8 @@ export const SimStage: React.FC<SimStageProps> = ({
 
       const shouldDraw =
         dirtyFrameRef.current ||
-        (!pausedRef.current && (anim.active || Boolean(curSim.continuous)));
+        (!pausedRef.current &&
+          (anim.active || Boolean(curSim.continuous) || (Boolean(curSim.idleAnim) && t0Ref.current == null)));
 
       if (!shouldDraw) return;
       dirtyFrameRef.current = false;
@@ -454,14 +445,6 @@ export const SimStage: React.FC<SimStageProps> = ({
     ? sim.formula(vals, calc)
     : `${mainLabel} = ${f(mainValue, 2)} ${mainUnit}`.trim();
 
-  const isMultiSelectChk = Boolean(sim.chk && (Array.isArray(vals.sel) || Array.isArray(sim.init?.sel)));
-  const selectedKeysCount = sim.chk
-    ? Object.keys(sim.chk).filter((key) =>
-        isMultiSelectChk ? Array.isArray(vals.sel) && vals.sel.includes(key) : Boolean(vals[key])
-      ).length
-    : 0;
-  const totalChkCount = sim.chk ? Object.keys(sim.chk).length : 0;
-
   const predictionLocked = challengeMode && predictChoice === undefined;
 
   const activeSweepVar = sim.vars.find(([k]) => k === sweepKey) || sim.vars[0];
@@ -507,143 +490,25 @@ export const SimStage: React.FC<SimStageProps> = ({
             : 'rounded-xl'
         }`}
       >
-        <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--ln)] flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--mu)] mb-1">
-              <SubjectBadge topic={sim.topic} size={15} showFrame />
-              <span>{sim.topic}</span>
-              <span aria-hidden="true">·</span>
-              <span>{sim.lvl}</span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[var(--ink)] leading-tight">{sim.name}</h1>
-            <p className="text-sm text-[var(--mu)] mt-1">{sim.blurb}</p>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-            <button
-              type="button"
-              data-testid="challenge-mode-btn"
-              aria-pressed={challengeMode}
-              onClick={onToggleChallengeMode}
-              title="Predict outcomes before running simulations"
-              className={`px-2.5 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                challengeMode
-                  ? 'border-[var(--am)] bg-[var(--am)]/15 text-[var(--ink)] shadow-xs'
-                  : 'border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--am)]'
-              }`}
-            >
-              <ShieldCheck
-                className={`w-3.5 h-3.5 ${challengeMode ? 'text-[var(--am)]' : 'text-[var(--mu)]'}`}
-                aria-hidden="true"
-              />
-              <span>Challenge{challengeMode ? ': ON' : ''}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenTutor}
-              title="Ask Study Assistant about this lab"
-              className="px-2.5 py-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
-            >
-              <MessageSquare className="w-3.5 h-3.5 text-[var(--ac)]" aria-hidden="true" />
-              <span className="hidden sm:inline">Ask Tutor</span>
-            </button>
-            <button
-              type="button"
-              data-testid="captions-toggle-btn"
-              aria-pressed={captionsEnabled}
-              onClick={onToggleCaptions}
-              aria-label={captionsEnabled ? 'Hide live captions' : 'Show live captions'}
-              title="Toggle live visual & audio captions (C)"
-              className={`p-2 rounded-lg border cursor-pointer transition-colors ${
-                captionsEnabled
-                  ? 'border-[var(--ac)] bg-[var(--ac)]/10 text-[var(--ac)]'
-                  : 'border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)]'
-              }`}
-            >
-              <Captions className="w-4 h-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              aria-pressed={fullscreen}
-              onClick={() => setFullscreen((fs) => !fs)}
-              aria-label={fullscreen ? 'Exit fullscreen stage' : 'Fullscreen stage'}
-              title={fullscreen ? 'Exit fullscreen' : 'Fullscreen stage'}
-              className="p-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer"
-            >
-              {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            </button>
-            <button
-              type="button"
-              aria-pressed={isFav}
-              onClick={onToggleFav}
-              aria-label={isFav ? 'Remove from favourites' : 'Save to favourites'}
-              title="Toggle favourite"
-              className="p-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer"
-            >
-              <Star className={`w-4 h-4 ${isFav ? 'fill-[var(--am)] text-[var(--am)]' : ''}`} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              aria-pressed={muted}
-              onClick={onToggleMute}
-              aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-              title={muted ? 'Unmute audio' : 'Mute audio'}
-              className="p-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer"
-            >
-              {muted ? <VolumeX className="w-4 h-4 text-[var(--no)]" /> : <Volume2 className="w-4 h-4" />}
-            </button>
-            <button
-              type="button"
-              onClick={onCycleFontScale}
-              aria-label={`Cycle text size (currently ${Math.round(fontScale * 100)}%)`}
-              title={`Text size (${Math.round(fontScale * 100)}%)`}
-              className="p-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer flex items-center gap-0.5 text-xs font-semibold"
-            >
-              <Type className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-            <div
-              role="group"
-              aria-label="Studio surface theme"
-              className="flex items-center rounded-lg border border-[var(--ln)] bg-[var(--bg)] p-0.5 text-[11px] font-semibold"
-            >
-              {(
-                [
-                  { id: 'paper', label: 'Paper' },
-                  { id: 'atelier', label: 'Atelier' },
-                  { id: 'blueprint', label: 'Blueprint' },
-                ] as const
-              ).map((opt) => {
-                const active = studioTheme === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={active}
-                    data-testid={`theme-btn-${opt.id}`}
-                    onClick={() => onSelectTheme(opt.id)}
-                    className={`px-2 py-1 rounded transition-colors cursor-pointer whitespace-nowrap ${
-                      active
-                        ? 'bg-[var(--ac)] text-[var(--onac)] shadow-xs'
-                        : 'text-[var(--mu)] hover:text-[var(--ink)]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              onClick={onOpenHelp}
-              aria-label="Keyboard shortcuts and help"
-              title="Shortcuts & guide (?)"
-              className="p-2 rounded-lg border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer"
-            >
-              <HelpCircle className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
+        <StageToolbar
+          sim={sim}
+          challengeMode={challengeMode}
+          captionsEnabled={captionsEnabled}
+          fullscreen={fullscreen}
+          isFav={isFav}
+          muted={muted}
+          fontScale={fontScale}
+          studioTheme={studioTheme}
+          onToggleChallengeMode={onToggleChallengeMode}
+          onOpenTutor={onOpenTutor}
+          onToggleCaptions={onToggleCaptions}
+          onToggleFullscreen={() => setFullscreen((fs) => !fs)}
+          onToggleFav={onToggleFav}
+          onToggleMute={onToggleMute}
+          onCycleFontScale={onCycleFontScale}
+          onSelectTheme={onSelectTheme}
+          onOpenHelp={onOpenHelp}
+        />
 
         {challengeMode && (
           <div
@@ -937,213 +802,22 @@ export const SimStage: React.FC<SimStageProps> = ({
 
       <SnapshotCompare snapA={snapA} snapB={snapB} readouts={readouts} vars={sim.vars} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 bg-[var(--sf)] border border-[var(--ln)] rounded-xl p-4 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--mu)]">Parameters</h2>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {sim.vars.length > 0 && (
-                <div className="flex items-center rounded-md border border-[var(--ln)] bg-[var(--bg)] p-0.5 text-[11px] font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => applyPreset('low')}
-                    title="Jump all parameters to minimum bounds"
-                    className="px-2 py-0.5 rounded text-[var(--mu)] hover:text-[var(--ink)] hover:bg-[var(--sf)] cursor-pointer"
-                  >
-                    Min
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onReset}
-                    title="Restore standard experiment preset"
-                    className="px-2 py-0.5 rounded text-[var(--mu)] hover:text-[var(--ink)] hover:bg-[var(--sf)] cursor-pointer"
-                  >
-                    Default
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyPreset('peak')}
-                    title="Push all parameters to peak maximums"
-                    className="px-2 py-0.5 rounded text-[var(--mu)] hover:text-[var(--ink)] hover:bg-[var(--sf)] cursor-pointer"
-                  >
-                    Peak
-                  </button>
-                </div>
-              )}
-              {sim.lab && <span className="text-xs font-semibold text-[var(--ac)]">{sim.lab(vals)}</span>}
-            </div>
-          </div>
-
-          {sim.id === 'gate' && (
-            <div className="space-y-1.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-[var(--mu)]">
-                Select Any Logic Gate
-              </div>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Logic gate selector">
-                {LOGIC_GATES.map((gName, idx) => {
-                  const active = (vals.g || 0) === idx;
-                  return (
-                    <button
-                      key={gName}
-                      type="button"
-                      aria-pressed={active}
-                      data-testid={`gate-btn-${gName}`}
-                      onClick={() => onSelectGate(idx)}
-                      className={`px-3 py-1.5 rounded-md border text-xs font-mono-num font-bold transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[var(--ink)] text-[var(--sf)] border-[var(--ink)] shadow-xs'
-                          : 'bg-[var(--bg)] text-[var(--ink)] border-[var(--ln)] hover:border-[var(--ac)]'
-                      }`}
-                    >
-                      {gName}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {sim.vars.map(([key, label, min, max, step, , unit]) => {
-            const val = Number(vals[key] ?? min);
-            return (
-              <div key={key} className="space-y-1.5">
-                <div className="flex items-center justify-between text-sm">
-                  <label htmlFor={`var-${sim.id}-${key}`} className="font-semibold text-[var(--ink)]">
-                    {label}
-                  </label>
-                  <span className="font-mono-num font-bold text-[var(--ac)]">
-                    {val}
-                    {unit ? ` ${unit}` : ''}
-                  </span>
-                </div>
-                <input
-                  id={`var-${sim.id}-${key}`}
-                  data-var-key={key}
-                  type="range"
-                  min={min}
-                  max={max}
-                  step={step}
-                  value={val}
-                  aria-valuetext={`${val}${unit ? ' ' + unit : ''}`}
-                  onChange={(e) => onChangeVar(key, parseFloat(e.target.value))}
-                  onMouseUp={(e) => onCommitVar(key, parseFloat((e.target as HTMLInputElement).value))}
-                  onTouchEnd={(e) => onCommitVar(key, parseFloat((e.target as HTMLInputElement).value))}
-                  onKeyUp={(e) => onCommitVar(key, parseFloat((e.target as HTMLInputElement).value))}
-                  className="lab-slider"
-                />
-                <div className="flex justify-between text-[11px] font-mono-num text-[var(--mu)]">
-                  <span>
-                    {min}
-                    {unit ? ` ${unit}` : ''}
-                  </span>
-                  <span>
-                    {max}
-                    {unit ? ` ${unit}` : ''}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-
-          {sim.chk && (
-            <div className="space-y-2.5 pt-1 border-t border-[var(--ln)]/60">
-              {totalChkCount > 1 && (
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--mu)]">
-                    Options ({selectedKeysCount}/{totalChkCount} selected)
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      data-testid="chk-select-all"
-                      onClick={() => onSelectAllChk(true)}
-                      className="px-2.5 py-1 text-xs font-semibold rounded border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ac)] cursor-pointer"
-                    >
-                      Select all
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="chk-clear-all"
-                      onClick={() => onSelectAllChk(false)}
-                      className="px-2.5 py-1 text-xs font-semibold rounded border border-[var(--ln)] bg-[var(--bg)] text-[var(--mu)] hover:text-[var(--ink)] cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-x-4 gap-y-2">
-                {Object.entries(sim.chk).map(([key, lbl]) => {
-                  const isChecked = isMultiSelectChk
-                    ? Array.isArray(vals.sel) && vals.sel.includes(key)
-                    : Boolean(vals[key]);
-                  return (
-                    <label
-                      key={key}
-                      className="inline-flex items-center gap-2 text-sm font-medium text-[var(--ink)] cursor-pointer select-none"
-                    >
-                      <input
-                        type="checkbox"
-                        data-testid={`chk-${key}`}
-                        checked={isChecked}
-                        onChange={(e) => onChangeChk(key, e.target.checked)}
-                        className="w-4 h-4 accent-[var(--ac)] rounded cursor-pointer"
-                      />
-                      <span>{lbl}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {sim.txt && (
-            <div className="space-y-1.5 pt-1">
-              <label htmlFor={`txt-${sim.id}`} className="block text-sm font-semibold text-[var(--ink)]">
-                {sim.txt}
-              </label>
-              <input
-                id={`txt-${sim.id}`}
-                data-testid={`txt-input-${sim.id}`}
-                type="text"
-                maxLength={24}
-                value={String(vals.text ?? vals.msg ?? '')}
-                onChange={(e) => onChangeTxt(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono-num rounded-md border border-[var(--ln)] bg-[var(--bg)] text-[var(--ink)] focus:outline-none focus:border-[var(--ac)]"
-              />
-            </div>
-          )}
-        </div>
-
-        <div className="lg:col-span-5 bg-[var(--sf)] border border-[var(--ln)] rounded-xl p-4 flex flex-col justify-between gap-4">
-          <div>
-            <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--mu)] mb-3">Live Readouts</h2>
-            <div className="p-3.5 rounded-lg border border-[var(--ln)] bg-[var(--bg)] mb-3">
-              <div className="text-xs font-semibold text-[var(--mu)]">{mainLabel}</div>
-              <div className="text-2xl sm:text-3xl font-bold font-mono-num text-[var(--ink)] mt-0.5">
-                {Number.isFinite(mainValue) ? f(mainValue, Math.abs(mainValue) >= 100 ? 1 : 2) : '∞'}
-                {mainUnit && <span className="text-base font-semibold text-[var(--mu)] ml-1.5">{mainUnit}</span>}
-              </div>
-            </div>
-
-            <div className="divide-y divide-[var(--ln)] border border-[var(--ln)] rounded-lg overflow-hidden">
-              {readouts.map(([label, value]) => (
-                <div key={label} className="px-3 py-2 flex items-center justify-between gap-2 text-sm bg-[var(--sf)]">
-                  <span className="text-[var(--mu)]">{label}</span>
-                  <span className="font-mono-num font-semibold text-[var(--ink)] text-right">{value}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {sim.click && (
-            <p className="text-xs text-[var(--mu)]">
-              Tip: Click inside the stage—or focus the canvas and press Enter/Space—to interact with this experiment.
-            </p>
-          )}
-        </div>
-      </div>
+      <StageControls
+        sim={sim}
+        vals={vals}
+        mainLabel={mainLabel}
+        mainValue={mainValue}
+        mainUnit={mainUnit}
+        readouts={readouts}
+        onChangeVar={onChangeVar}
+        onCommitVar={onCommitVar}
+        onChangeChk={onChangeChk}
+        onSelectAllChk={onSelectAllChk}
+        onSelectGate={onSelectGate}
+        onChangeTxt={onChangeTxt}
+        onApplyPreset={applyPreset}
+        onReset={onReset}
+      />
     </div>
   );
 };

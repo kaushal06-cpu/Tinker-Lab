@@ -67,6 +67,7 @@ export interface SimDef {
   btn: string;
   dur?: number | ((s: Record<string, any>, c: Record<string, any>) => number);
   continuous?: boolean;
+  idleAnim?: boolean;
   formula?: (s: Record<string, any>, c: Record<string, any>) => string;
   snd: SimSound;
   vars: SimVarTuple[];

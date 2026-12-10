@@ -27,6 +27,11 @@ import {
   saveStoredMeta,
   type StoredMeta,
 } from './utils/storage';
+import {
+  buildLabReportMarkdown,
+  buildNotesExportText,
+  downloadTextFile,
+} from './utils/reportExport';
 
 const MissionsView = lazy(() => import('./components/views/MissionsView'));
 const QuizArenaView = lazy(() => import('./components/views/QuizArenaView'));
@@ -435,65 +440,22 @@ export default function App() {
   };
 
   const handleExportNotes = () => {
-    const entries = SIMS.filter((s) => (meta.notes[s.id] || '').trim().length > 0).map(
-      (s) => `## ${s.name} (${s.topic} · ${s.lvl})\n${meta.notes[s.id].trim()}\n`
-    );
-    const content =
-      entries.length > 0
-        ? `# Tinker Lab Notes\nExported ${new Date().toLocaleString()}\n\n${entries.join('\n')}`
-        : `# Tinker Lab Notes\nNo personal lab notes saved yet. Write observations in any simulation's Lab Notes box first!`;
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'tinker-lab-notes.txt';
-    a.click();
-    URL.revokeObjectURL(url);
+    const content = buildNotesExportText(SIMS, meta.notes);
+    downloadTextFile('tinker-lab-notes.txt', content);
     showToast('Exported lab notes to tinker-lab-notes.txt');
   };
 
   const handleExportLabReport = () => {
-    const [mLbl, mVal, mUnit] = sim.main(calc);
-    const reads = sim.read(calc);
-    const goalOk = sim.goal.ok(vals, calc);
-    const lines: string[] = [
-      `# Tinker Lab Report — ${sim.name}`,
-      `- **Subject**: ${sim.topic} (${sim.lvl})`,
-      `- **Generated**: ${new Date().toLocaleString()}`,
-      `- **Goal**: ${sim.goal.text} (${goalOk ? 'Achieved ✓' : 'In progress'})`,
-      `- **Live Equation**: \`${formulaStr}\``,
-      '',
-      '## Current Experiment Configuration',
-      ...sim.vars.map(([k, lbl, , , , , unit]) => `- **${lbl}**: ${vals[k]}${unit ? ' ' + unit : ''}`),
-      `- **Primary Metric (${mLbl})**: ${f(mVal, 2)} ${mUnit}`.trim(),
-      ...reads.map(([rl, rv]) => `- **${rl}**: ${rv}`),
-      '',
-    ];
-    if (snapA || snapB) {
-      lines.push(
-        '## Snapshot A/B Experiment Comparison',
-        '| Metric / Parameter | Snapshot A | Snapshot B |',
-        '|---|---|---|'
-      );
-      reads.forEach(([lbl]) => {
-        const aVal = snapA?.readouts.find(([l]) => l === lbl)?.[1] ?? '—';
-        const bVal = snapB?.readouts.find(([l]) => l === lbl)?.[1] ?? '—';
-        lines.push(`| ${lbl} | ${aVal} | ${bVal} |`);
-      });
-      sim.vars.forEach(([, lbl]) => {
-        lines.push(`| ${lbl} | ${snapA?.vars[lbl] ?? '—'} | ${snapB?.vars[lbl] ?? '—'} |`);
-      });
-      lines.push('');
-    }
-    const userNote = (meta.notes[sim.id] || '').trim();
-    lines.push('## Observations & Lab Notes', userNote || '_No personal observations entered yet._', '');
-    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${sim.id}-lab-report.md`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const content = buildLabReportMarkdown({
+      sim,
+      vals,
+      calc,
+      formulaStr,
+      userNote: meta.notes[sim.id] || '',
+      snapA,
+      snapB,
+    });
+    downloadTextFile(`${sim.id}-lab-report.md`, content, 'text/markdown;charset=utf-8');
     showToast(`Downloaded ${sim.id}-lab-report.md`);
   };
 

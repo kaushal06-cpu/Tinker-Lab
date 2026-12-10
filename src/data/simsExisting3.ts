@@ -11,6 +11,7 @@ export const SIMS_EX_3: SimDef[] = [
     blurb: 'Whirl a ball on a string, then cut the string to see which way it flies.',
     btn: 'Cut the string',
     dur: 3.5,
+    idleAnim: true,
     snd: { w: 'sawtooth', a: 110, b: 220, l: 5, d: 3.5, n: [262, 392] },
     vars: [
       ['m', 'Ball mass', 1, 10, 1, 2, 'kg'],
@@ -39,18 +40,37 @@ export const SIMS_EX_3: SimDef[] = [
       Q('Smaller radius at same speed needs…', ['More force', 'Less force', 'Same force'], 0, 'F = mv² ÷ r.'),
     ],
     draw(x, s, c, k) {
-      const cx = 250;
+      const cx = 300;
       const cy = 172;
-      const R = 30 + s.r * 25;
-      const w = Math.min((s.v / s.r) * 0.45, 4.0);
+      const R = Math.min(116, 28 + s.r * 17.5);
+      const w = Math.min(Math.max(0.45, (s.v / Math.max(0.5, s.r)) * 0.45), 3.6);
       const cut = k.t0 != null;
-      const th = k.t0 != null ? k.t0 * w : k.clock * w;
+      const th = cut ? k.t0! * w : k.clock * w;
       const tx = -Math.sin(th);
       const ty = Math.cos(th);
-      const sp = w * R;
-      const flyDist = cut ? sp * k.runClock : 0;
+      const sp = Math.max(38, w * R);
       const bx = cx + R * Math.cos(th);
       const by = cy + R * Math.sin(th);
+
+      let flyDist = cut ? sp * k.runClock : 0;
+      let hitEdge = false;
+      if (cut && flyDist > 0) {
+        const minX = 30;
+        const maxX = 610;
+        const minY = 50;
+        const maxY = 294;
+        let maxDist = Infinity;
+        if (tx > 1e-4) maxDist = Math.min(maxDist, (maxX - bx) / tx);
+        else if (tx < -1e-4) maxDist = Math.min(maxDist, (minX - bx) / tx);
+        if (ty > 1e-4) maxDist = Math.min(maxDist, (maxY - by) / ty);
+        else if (ty < -1e-4) maxDist = Math.min(maxDist, (minY - by) / ty);
+        maxDist = Math.max(0, maxDist);
+        if (flyDist >= maxDist) {
+          flyDist = maxDist;
+          hitEdge = true;
+        }
+      }
+
       const X = bx + tx * flyDist;
       const Y = by + ty * flyDist;
 
@@ -77,13 +97,25 @@ export const SIMS_EX_3: SimDef[] = [
         x.moveTo(cx, cy);
         x.lineTo(X, Y);
         x.stroke();
-        const L = Math.min(c.a * 3, 120);
+        const L = Math.min(c.a * 3, Math.max(24, R - 14));
         arrow(x, X, Y, X + ((cx - X) / R) * L, Y + ((cy - Y) / R) * L, k.ac, 4);
       } else {
-        // Dotted tangent flight trail after cutting
-        x.strokeStyle = k.am;
+        // Snapped string stub from center + release point marker + dotted tangent flight trail
+        x.strokeStyle = k.mu;
         x.lineWidth = 2;
-        x.setLineDash([4, 4]);
+        x.beginPath();
+        x.moveTo(cx, cy);
+        x.lineTo(cx + (bx - cx) * 0.45, cy + (by - cy) * 0.45);
+        x.stroke();
+
+        x.fillStyle = k.no;
+        x.beginPath();
+        x.arc(bx, by, 4, 0, 2 * P);
+        x.fill();
+
+        x.strokeStyle = k.am;
+        x.lineWidth = 2.2;
+        x.setLineDash([5, 4]);
         x.beginPath();
         x.moveTo(bx, by);
         x.lineTo(X, Y);
@@ -92,18 +124,24 @@ export const SIMS_EX_3: SimDef[] = [
       }
 
       // Tangential velocity vector
-      arrow(x, X, Y, X + tx * Math.min(s.v * 8, 110), Y + ty * Math.min(s.v * 8, 110), k.am, 4);
+      const vLen = hitEdge ? 22 : Math.min(s.v * 7, 92);
+      arrow(x, X, Y, X + tx * vLen, Y + ty * vLen, k.am, 4);
 
+      const ballR = 8 + s.m * 1.4;
       x.fillStyle = k.ac;
       x.strokeStyle = k.ink;
-      x.lineWidth = 2.2;
+      x.lineWidth = 2.4;
       x.beginPath();
-      x.arc(X, Y, 8 + s.m * 1.5, 0, 2 * P);
+      x.arc(X, Y, ballR, 0, 2 * P);
       x.fill();
       x.stroke();
+      T(x, `${s.m} kg`, X, Y + 3.5, '#ffffff', 9.5, 'center', 'bold ');
+
       T(
         x,
-        cut ? 'String cut: ball flies straight along the tangent!' : 'Orbiting continuously · Blue: inward pull · Amber: tangent velocity',
+        cut
+          ? 'String cut! Zero inward force → ball flies straight along tangent'
+          : 'Orbiting continuously · Blue: inward pull · Amber: tangent velocity',
         16,
         26,
         k.ink,
@@ -111,7 +149,16 @@ export const SIMS_EX_3: SimDef[] = [
         'left',
         'bold '
       );
-      T(x, 'Tension = ' + f(c.F, 1) + ' N', 16, 326, k.ink, 15, 'left', 'bold ');
+      T(
+        x,
+        `Tension = ${f(c.F, 1)} N   |   Speed = ${s.v} m/s   |   Radius = ${s.r} m`,
+        16,
+        326,
+        k.ink,
+        13.5,
+        'left',
+        'bold '
+      );
     },
   },
   {
